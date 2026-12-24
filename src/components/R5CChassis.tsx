@@ -1,16 +1,23 @@
 import { tr } from "../i18n/index.ts";
 import type { EthernetPort } from "../types/network";
 
-// NanoPi R5C front-panel model drawn from the official FriendlyElec
-// wiki photo (https://wiki.friendlyelec.com/wiki/images/5/55/R5CC-01.jpg).
-// Real layout left to right: USB-C 5V, RESET pinhole, LAN RJ45 (eth1),
-// WAN RJ45 (eth0) with "2.5G" between the two onboard ports, HDMI,
-// MASK; power button and microSD slot are on the right side face.
-// eth2 is a USB external NIC drawn separately. LEDs follow telemetry.
+// NanoPi R5C model traced from the official FriendlyElec wiki photo
+// (https://wiki.friendlyelec.com/wiki/images/5/55/R5CC-01.jpg), same
+// 3/4 viewpoint: finned top lid, front panel, right side face.
+// Photo layout: USB-C/5V silk above the USB-C port, RESET silk below
+// it, two silver-shielded RJ45 (LAN eth1, WAN eth0) with labels below,
+// vertical HDMI at the front right edge with HDMI/MASK silk below.
+// Right side: round power button above the microSD slot.
+// eth2 is a USB external NIC drawn separately below the chassis.
+// Port LEDs follow live telemetry negotiation state.
 const PORTS = [
-  { id: "eth1", label: "LAN", x: 168 },
-  { id: "eth0", label: "WAN", x: 248 },
+  { id: "eth1", label: "LAN", x: 138 },
+  { id: "eth0", label: "WAN", x: 212 },
 ] as const;
+
+// Front face x 40..340, y 150..262; depth vector (+88,-46) matches the
+// photo projection of the 62.5 x 62.5 x 29 mm case.
+const DEPTH = { x: 104, y: -52 };
 
 function ledColor(port?: EthernetPort): string {
   if (!port || port.status === "down" || port.status === "standby") return "#3f454d";
@@ -27,12 +34,13 @@ export function R5CChassis({
   ports?: EthernetPort[];
   leads?: boolean;
 }) {
-  const h = Math.round(size * 0.56);
+  const h = Math.round(size * (340 / 460));
   const eth2 = ports?.find((q) => q.id.toLowerCase() === "eth2");
   const eth2Up = Boolean(eth2 && eth2.status !== "down" && eth2.status !== "standby");
+  const fins = Array.from({ length: 25 }, (_, i) => 40 + i * 11.2);
   return (
     <svg
-      viewBox="0 0 460 256"
+      viewBox="0 0 460 340"
       width={size}
       height={h}
       role="img"
@@ -40,73 +48,110 @@ export function R5CChassis({
       style={{ maxWidth: "100%" }}
     >
       <defs>
-        <linearGradient id="r5c-body" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#3a4048" />
-          <stop offset="18%" stopColor="#23272e" />
-          <stop offset="100%" stopColor="#14171c" />
+        <linearGradient id="r5c-front" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#565d66" />
+          <stop offset="18%" stopColor="#454b53" />
+          <stop offset="100%" stopColor="#33383f" />
         </linearGradient>
-        <linearGradient id="r5c-top" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#4b525c" />
-          <stop offset="100%" stopColor="#2a2f37" />
+        <linearGradient id="r5c-top" x1="0" y1="1" x2="0.3" y2="0">
+          <stop offset="0%" stopColor="#4c535c" />
+          <stop offset="100%" stopColor="#31363e" />
         </linearGradient>
-        <linearGradient id="r5c-jack" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#0b0d10" />
-          <stop offset="100%" stopColor="#1c2026" />
+        <linearGradient id="r5c-side" x1="0" y1="0" x2="1" y2="0.35">
+          <stop offset="0%" stopColor="#3d434b" />
+          <stop offset="100%" stopColor="#2b3037" />
         </linearGradient>
+        <linearGradient id="r5c-shield" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#d7dce1" />
+          <stop offset="100%" stopColor="#9aa2ab" />
+        </linearGradient>
+        <clipPath id="r5c-top-clip">
+          <polygon points={`35,150 305,150 ${305 + DEPTH.x},${150 + DEPTH.y} ${35 + DEPTH.x},${150 + DEPTH.y}`} />
+        </clipPath>
       </defs>
-      {/* shadow + top lid with cooling ribs */}
-      <ellipse cx="220" cy="212" rx="196" ry="10" fill="rgba(0,0,0,0.35)" />
-      <path d="M28 62 L52 30 H388 L412 62 Z" fill="url(#r5c-top)" stroke="#0c0e11" strokeWidth="2" />
-      {Array.from({ length: 16 }, (_, i) => (
-        <line key={i} x1={84 + i * 18} y1="38" x2={76 + i * 18} y2="58" stroke="#171b20" strokeWidth="4" />
-      ))}
-      <text x="220" y="52" textAnchor="middle" fontSize="13" fontWeight="600" fill="#c8ced6" letterSpacing="2">
-        NanoPi R5C
-      </text>
+
+      <ellipse cx="234" cy="274" rx="192" ry="10" fill="rgba(0,0,0,0.25)" />
+
+      {/* right side face: power button above microSD slot, as photographed */}
+      <polygon
+        points={`305,150 ${305 + DEPTH.x},${150 + DEPTH.y} ${305 + DEPTH.x},${262 + DEPTH.y} 305,262`}
+        fill="url(#r5c-side)"
+        stroke="#22262c"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <g transform="matrix(0.897 -0.448 0 1 305 150)">
+        <circle cx="58" cy="40" r="11" fill="#2b3037" stroke="#6b727c" strokeWidth="1.6" />
+        <rect x="40" y="72" width="36" height="7" rx="3.5" fill="#14171c" stroke="#6b727c" strokeWidth="1.3" />
+        <text x="58" y="96" textAnchor="middle" fontSize="9" fill="#aeb6c0">microSD</text>
+      </g>
+
+      {/* top lid cooling fins running front-to-back */}
+      <polygon
+        points={`35,150 305,150 ${305 + DEPTH.x},${150 + DEPTH.y} ${35 + DEPTH.x},${150 + DEPTH.y}`}
+        fill="url(#r5c-top)"
+        stroke="#22262c"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <g clipPath="url(#r5c-top-clip)">
+        {fins.map((x, i) => (
+          <g key={i}>
+            <line x1={x} y1="151" x2={x + DEPTH.x} y2={151 + DEPTH.y} stroke="#1d2127" strokeWidth="4.6" />
+            <line x1={x + 3.2} y1="151" x2={x + 3.2 + DEPTH.x} y2={151 + DEPTH.y} stroke="#646c76" strokeWidth="1.5" />
+          </g>
+        ))}
+      </g>
+
       {/* front panel */}
-      <rect x="28" y="62" width="384" height="140" rx="10" fill="url(#r5c-body)" stroke="#0c0e11" strokeWidth="2" />
-      {/* USB-C 5V + SYS LED */}
-      <circle cx="62" cy="120" r="4" fill="#4ade80" />
-      <text x="62" y="108" textAnchor="middle" fontSize="10" fill="#9aa3ae">SYS</text>
-      <rect x="45" y="146" width="34" height="13" rx="6.5" fill="#0b0d10" stroke="#565e68" strokeWidth="1.5" />
-      <text x="62" y="176" textAnchor="middle" fontSize="10" fill="#9aa3ae">USB-C 5V</text>
-      {/* RESET pinhole */}
-      <circle cx="106" cy="152" r="4" fill="#0b0d10" stroke="#565e68" strokeWidth="1.5" />
-      <text x="106" y="176" textAnchor="middle" fontSize="10" fill="#9aa3ae">RESET</text>
-      {/* RJ45 ports */}
+      <rect x="35" y="150" width="270" height="112" rx="6" fill="url(#r5c-front)" stroke="#22262c" strokeWidth="2" />
+      <line x1="35" y1="152" x2="305" y2="152" stroke="#6b727c" strokeWidth="1.3" />
+
+      {/* USB-C with silk above, RESET silk below, as photographed */}
+      <text x="54" y="186" fontSize="10" fontWeight="600" fill="#e3e8ed">USB-C</text>
+      <text x="54" y="198" fontSize="10" fontWeight="600" fill="#e3e8ed">5V</text>
+      <rect x="52" y="204" width="32" height="12" rx="6" fill="#14171c" stroke="#7d858f" strokeWidth="1.4" />
+      <circle cx="68" cy="226" r="2.6" fill="#14171c" />
+      <text x="54" y="242" fontSize="10" fontWeight="600" fill="#e3e8ed">RESET</text>
+
+      {/* onboard RJ45 with silver shields, labels below */}
       {PORTS.map((p) => {
         const port = ports?.find((q) => q.id.toLowerCase() === p.id);
         const up = Boolean(port && port.status !== "down" && port.status !== "standby");
         return (
           <g key={p.id}>
-            <rect x={p.x - 31} y="92" width="62" height="58" rx="5" fill="url(#r5c-jack)" stroke="#565e68" strokeWidth="1.5" />
+            <rect x={p.x - 31} y="162" width="62" height="58" rx="3" fill="url(#r5c-shield)" stroke="#6b727c" strokeWidth="1.2" />
+            <rect x={p.x - 26} y="167" width="52" height="48" rx="2" fill="#14171c" />
             {Array.from({ length: 8 }, (_, i) => (
-              <line key={i} x1={p.x - 24 + i * 7} y1="98" x2={p.x - 24 + i * 7} y2="112" stroke="#c9a227" strokeWidth="2.4" />
+              <line key={i} x1={p.x - 20 + i * 5.8} y1="171" x2={p.x - 20 + i * 5.8} y2="183" stroke="#c9a227" strokeWidth="2.1" />
             ))}
-            <circle cx={p.x - 22} cy="140" r="4" fill={ledColor(port)} />
-            <circle cx={p.x + 22} cy="140" r="4" fill={up ? "#fbbf24" : "#3f454d"} />
-            <text x={p.x} y="170" textAnchor="middle" fontSize="11" fontWeight="600" fill="#c8ced6">
-              {p.label} {p.id}
+            <circle cx={p.x - 20} cy="208" r="4" fill={ledColor(port)} />
+            <circle cx={p.x + 20} cy="208" r="4" fill={up ? "#fbbf24" : "#3f454d"} />
+            <text x={p.x} y="238" textAnchor="middle" fontSize="11" fontWeight="600" fill="#e3e8ed">
+              {p.label}
             </text>
-            <text x={p.x} y="186" textAnchor="middle" fontSize="10" fill="#9aa3ae">
-              {up && port ? (port.speedMbps >= 1000 ? `${port.speedMbps / 1000}G` : `${port.speedMbps}M`) : "未连接"}
+            <text x={p.x} y="253" textAnchor="middle" fontSize="9" fill="#aeb6c0">
+              {p.id} {up && port ? (port.speedMbps >= 1000 ? `${port.speedMbps / 1000}G` : `${port.speedMbps}M`) : "未连接"}
             </text>
           </g>
         );
       })}
-      <text x="208" y="124" textAnchor="middle" fontSize="11" fontWeight="700" fill="#c8ced6">2.5G</text>
-      {/* HDMI + MASK */}
-      <rect x="300" y="140" width="48" height="17" rx="3" fill="#0b0d10" stroke="#565e68" strokeWidth="1.5" />
-      <text x="324" y="176" textAnchor="middle" fontSize="10" fill="#9aa3ae">HDMI</text>
-      <rect x="366" y="142" width="26" height="13" rx="6" fill="#0b0d10" stroke="#565e68" strokeWidth="1.5" />
-      <text x="379" y="176" textAnchor="middle" fontSize="10" fill="#9aa3ae">MASK</text>
-      <text x="346" y="196" textAnchor="middle" fontSize="10" fill="#9aa3ae">侧面：电源键 · microSD</text>
-      {/* USB external NIC, separate from chassis */}
-      <rect x="140" y="208" width="62" height="40" rx="5" fill="url(#r5c-jack)" stroke="#565e68" strokeWidth="1.5" strokeDasharray="5 4" />
-      <circle cx="152" cy="236" r="4" fill={ledColor(eth2)} />
-      <circle cx="190" cy="236" r="4" fill={eth2Up ? "#fbbf24" : "#3f454d"} />
-      <text x="212" y="226" fontSize="11" fontWeight="600" fill="#c8ced6">eth2 USB 外接网卡</text>
-      <text x="212" y="243" fontSize="10" fill="#9aa3ae">
+
+      {/* vertical HDMI at front right edge, HDMI/MASK silk below */}
+      <rect x="268" y="164" width="18" height="48" rx="3" fill="url(#r5c-shield)" stroke="#6b727c" strokeWidth="1.2" />
+      <rect x="272" y="168" width="10" height="40" rx="2" fill="#14171c" />
+      {Array.from({ length: 6 }, (_, i) => (
+        <line key={i} x1="274" y1={174 + i * 6} x2="280" y2={174 + i * 6} stroke="#c9a227" strokeWidth="1.6" />
+      ))}
+      <text x="277" y="230" textAnchor="middle" fontSize="10" fontWeight="600" fill="#e3e8ed">HDMI</text>
+      <text x="277" y="247" textAnchor="middle" fontSize="10" fontWeight="600" fill="#e3e8ed">MASK</text>
+
+      {/* USB external NIC, separate from the chassis */}
+      <rect x="128" y="290" width="56" height="38" rx="5" fill="#14171c" stroke="#7d858f" strokeWidth="1.5" strokeDasharray="5 4" />
+      <circle cx="140" cy="317" r="4" fill={ledColor(eth2)} />
+      <circle cx="172" cy="317" r="4" fill={eth2Up ? "#fbbf24" : "#3f454d"} />
+      <text x="196" y="307" fontSize="11" fontWeight="600" fill="currentColor">eth2 USB 外接网卡</text>
+      <text x="196" y="324" fontSize="10" fill="currentColor" opacity="0.65">
         {eth2Up && eth2 ? (eth2.speedMbps >= 1000 ? `${eth2.speedMbps / 1000}G 已连接` : `${eth2.speedMbps}M 已连接`) : "未连接"}
       </text>
     </svg>

@@ -194,8 +194,8 @@ export function UniFiShell({
       : shellTelemetry.unreadAlarms);
   const resolvedFreshness: SnapshotFreshness = freshness ?? (snap ? snap.freshness : shellTelemetry.freshness);
   const freshnessBanner =
-    !liveOffline && !pausedForSpeed && (!live || resolvedFreshness === "paused" || resolvedFreshness === "stale")
-      ? !live || resolvedFreshness === "paused"
+    !liveOffline && !pausedForSpeed && (!live || resolvedFreshness === "stale")
+      ? !live
         ? { text: tr("实时刷新已暂停，当前显示为历史快照"), canResume: Boolean(onToggleLive) }
         : { text: tr("遥测数据已过期，正在重连…"), canResume: false }
       : null;

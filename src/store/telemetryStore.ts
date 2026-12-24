@@ -123,7 +123,10 @@ class TelemetryStore {
     if (paused) {
       this.activeAbort?.abort();
       this.clearActive();
-      this.setFreshness("paused");
+      // Speed tests pause polling internally; do not mark the snapshot
+      // as user-paused, or the shell shows a misleading history banner.
+    } else if (this.state.live) {
+      void this.refreshNow();
     }
   }
 
@@ -165,7 +168,7 @@ class TelemetryStore {
           this.isFirstLive = false;
           this.failStreak = 0;
           if (wantHistory) this.pendingHistoryRecovery = false;
-          const isPaused = !this.state.live || this.state.pausedForSpeed;
+          const isPaused = !this.state.live;
           const finalSnap =
             isPaused && nextSnap.freshness !== "paused"
               ? { ...nextSnap, freshness: "paused" as const }
