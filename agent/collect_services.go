@@ -60,6 +60,7 @@ func readHostServices() []HostServiceTelemetry {
 	}{
 		{"dnsmasq", "Dnsmasq DNS / DHCP"},
 		{"nikki", "Mihomo（Nikki）"},
+		{"openclash", "Mihomo（OpenClash）"},
 		{"tailscale", "Tailscale 外网救援"},
 		{"sqm", "SQM CAKE 防膨胀"},
 		{"dockerd", "Docker 引擎"},
@@ -74,7 +75,8 @@ func readHostServices() []HostServiceTelemetry {
 		}
 		running := false
 		if out, err := cmdCombinedTimeout(3*time.Second, initPath, "status"); err == nil {
-			if strings.Contains(strings.ToLower(string(out)), "running") {
+			low := strings.ToLower(string(out))
+			if strings.Contains(low, "running") || strings.Contains(low, "active") {
 				running = true
 			}
 		}

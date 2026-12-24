@@ -399,6 +399,17 @@ func buildClientsAndIPv4Maps(
 			c.SSID = "有线直连 (ETH)"
 		}
 		if apNode, ok := a.siteConfig().APByMAC(mac); ok {
+			// Downstream router behind double NAT: it aggregates all home
+			// devices, so its client rates are the LAN uplink port rates.
+			if apNode.Name != "" {
+				c.Hostname = apNode.Name
+			}
+			for _, port := range a.readPorts() {
+				if port.ID == "eth1" && port.TxMbps != nil && port.RxMbps != nil {
+					c.RxMbps = *port.TxMbps
+					c.TxMbps = *port.RxMbps
+				}
+			}
 			if apNode.UplinkNode != "" {
 				c.UplinkNode = apNode.UplinkNode
 			}

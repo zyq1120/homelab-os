@@ -205,8 +205,8 @@ func (h nikkiRoutes) handleNikkiRulesGet(w http.ResponseWriter) {
 	rules, ver, err := readNikkiCustomRulesWithVersion()
 	h.a.ops.nikkiMu.Unlock()
 	if err != nil {
-		log.Printf("nikki: read custom rules failed: %v", err)
-		writeAPIError(w, http.StatusInternalServerError, httpx.CodeInternalError, "读取 Nikki 自定义规则失败")
+		// OpenClash setups have no Nikki mixin; report empty, not 500.
+		writeJSON(w, map[string]any{"ok": true, "rules": []string{}, "version": "", "available": false})
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true, "rules": rules, "version": ver})

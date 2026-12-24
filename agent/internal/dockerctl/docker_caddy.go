@@ -155,7 +155,7 @@ func HandleCaddyRoutes(w http.ResponseWriter, r *http.Request, caddyPath string)
 	}
 	src, err := ReadFixedFile(caddyPath, 256<<10)
 	if err != nil {
-		httpx.WriteAPIError(w, http.StatusServiceUnavailable, httpx.CodeServiceUnavailable, "无法读取 Caddy 配置")
+		httpx.WriteJSON(w, map[string]any{"routes": []any{}, "available": false})
 		return
 	}
 	routes, snippets := ParseCaddyfile(src)
