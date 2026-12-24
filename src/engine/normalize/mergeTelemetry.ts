@@ -95,6 +95,9 @@ export function mergeLiveTelemetry(
     memUsedGb: finiteNum(sys.memUsedGb),
     memTotalGb: typeof sys.memTotalGb === "number" && Number.isFinite(sys.memTotalGb) && sys.memTotalGb > 0 ? sys.memTotalGb : undefined,
     tempC: typeof sys.tempC === "number" && Number.isFinite(sys.tempC) && sys.tempC > 0 ? sys.tempC : undefined,
+    gpuTempC: typeof sys.gpuTempC === "number" && sys.gpuTempC > 0 ? sys.gpuTempC : undefined,
+    nicTempC: typeof sys.nicTempC === "number" && sys.nicTempC > 0 ? sys.nicTempC : undefined,
+    wifiTempC: typeof sys.wifiTempC === "number" && sys.wifiTempC > 0 ? sys.wifiTempC : undefined,
     fanRpm: sys.fan?.available === false ? undefined : finiteNum(sys.fanRpm) ?? finiteNum(sys.fan?.rpm),
     fan: sys.fan,
     hardwareIo: sys.hardwareIo,
@@ -133,6 +136,8 @@ export function mergeLiveTelemetry(
     const idStr = cleanStr(d.id);
     if (!mount && !device && !idStr) continue;
     const isSata = mount.includes("sata") || device.includes("sda");
+    const isSD = device.includes("mmcblk0");
+    const isEMMC = device.includes("mmcblk2");
     const healthPct = finiteNum(d.healthPct);
     const powerOnHours = finiteNum(d.powerOnHours);
     const tbwTb = finiteNum(d.tbwTb);
@@ -144,7 +149,7 @@ export function mergeLiveTelemetry(
       name: (typeof d.name === "string" && d.name) || mount || device || idStr,
       model: (typeof d.model === "string" && d.model) || device,
       busType: "Built-in",
-      interface: isSata ? "Internal SATA 3.0" : "M.2 NVMe",
+      interface: isSD ? "SD 卡" : isEMMC ? "eMMC" : isSata ? "Internal SATA 3.0" : "M.2 NVMe",
       mountPoint: mount,
       filesystem: (typeof d.filesystem === "string" && d.filesystem) || "ext4",
       role: (typeof d.role === "string" && d.role) || device,

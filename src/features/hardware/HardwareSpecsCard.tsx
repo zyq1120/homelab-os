@@ -40,7 +40,7 @@ export function HardwareSpecsCard({
   }
   const sensorRows = [
     {
-      label: tr("CPU 封装"),
+      label: "CPU RK3568",
       value: typeof snap.router.tempC === "number" ? `${snap.router.tempC}°C` : "—",
       tone:
         typeof snap.router.tempC !== "number"
@@ -49,22 +49,17 @@ export function HardwareSpecsCard({
             ? "text-[var(--u5-warn)]"
             : "text-[var(--u5-ok)]",
     },
-    { label: "CPU PECI", value: fan?.cpuPeciC ? `${fan.cpuPeciC}°C` : "—", tone: "text-[var(--u5-ink)]" },
-    { label: tr("主板温度"), value: fan?.boardTempC ? `${fan.boardTempC}°C` : "—", tone: "text-[var(--u5-ink)]" },
+    { label: "GPU", value: snap.router.gpuTempC ? `${snap.router.gpuTempC}°C` : tr("无此传感器"), tone: "text-[var(--u5-ink)]" },
+    { label: tr("网卡 RTL8125"), value: snap.router.nicTempC ? `${snap.router.nicTempC}°C` : tr("无此传感器"), tone: "text-[var(--u5-ink)]" },
     {
-      label: tr("VRM 供电"),
-      value: fan?.vrmTempC ? `${fan.vrmTempC}°C` : "—",
-      tone: (fan?.vrmTempC ?? 0) >= 65 ? "text-[var(--u5-warn)]" : "text-[var(--u5-ink)]",
+      label: tr("WiFi 芯片"),
+      value: snap.router.wifiTempC ? `${snap.router.wifiTempC}°C` : tr("无此传感器"),
+      tone: "text-[var(--u5-ink)]",
     },
-    { label: tr("NVMe 固态"), value: nvmeDrive?.tempC ? `${nvmeDrive.tempC}°C` : "—", tone: "text-[var(--u5-ok)]" },
+    { label: tr("SD 卡"), value: nvmeDrive ? `${Math.round(nvmeDrive.totalGb)}GB 已挂载` : tr("未挂载"), tone: "text-[var(--u5-ok)]" },
     {
-      label: tr("PWM 占空比"),
-      value:
-        fan?.available && fan.mode === "auto" && fan.rpm === 0 && fan.dutyPct === 0
-          ? tr("自动停转")
-          : fan?.available && Number.isFinite(fan.dutyPct)
-            ? `${fan.dutyPct}%`
-            : "—",
+      label: tr("风扇"),
+      value: fan?.available ? `${fan.rpm} RPM` : tr("无风扇（被动散热）"),
       tone: "text-[var(--u5-blue)]",
     },
   ];

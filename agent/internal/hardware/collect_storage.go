@@ -173,6 +173,23 @@ func readBlockModel(base, fallback string) string {
 		if m := ReadTrim(filepath.Join("/sys/block", base, "device/model")); m != "" {
 			return m
 		}
+		// MMC/SD partitions (mmcblk0p1, mmcblk2p4): model lives on the
+		// parent device as name+type (e.g. SA64G SD, A3A551 MMC/eMMC).
+		parent := base
+		if i := strings.LastIndex(base, "p"); i > 0 && strings.HasPrefix(base, "mmcblk") {
+			parent = base[:i]
+		}
+		name := ReadTrim(filepath.Join("/sys/block", parent, "device/name"))
+		typ := ReadTrim(filepath.Join("/sys/block", parent, "device/type"))
+		if name != "" && typ != "" {
+			if typ == "MMC" {
+				typ = "eMMC"
+			}
+			return name + " " + typ
+		}
+		if name != "" {
+			return name
+		}
 	}
 	return fallback
 }
@@ -202,8 +219,8 @@ func buildDiskTargets(site *config.SiteConfig, nvmeTemp, sataTemp float64, sataS
 	ovlDev := site.OverlayBlockDevice()
 	priBase := config.BlockBaseName(priDev)
 	secBase := config.BlockBaseName(secDev)
-	nvmeModel := readBlockModel(priBase, "NVMe SSD")
-	sataModel := readBlockModel(secBase, "SATA Drive")
+	nvmeModel := readBlockModel(priBase, "SD 卡")
+	sataModel := readBlockModel(secBase, "eMMC")
 
 	var targets []diskTargetSpec
 	if priMount != "" {
@@ -222,7 +239,7 @@ func buildDiskTargets(site *config.SiteConfig, nvmeTemp, sataTemp float64, sataS
 	}
 	if ovlMount != "" {
 		targets = append(targets, diskTargetSpec{
-			id: "nvme-overlay", name: stringOrDefault(site.StorageMounts.OverlayLabel, "系统 Overlay"), model: nvmeModel,
+			id: "nvme-overlay", name: stringOrDefault(site.StorageMounts.OverlayLabel, "系统 Overlay"), model: readBlockModel(config.BlockBaseName(ovlDev), "eMMC"),
 			mount: ovlMount, dev: ovlDev, fs: stringOrDefault(site.StorageMounts.OverlayFS, "ext4"),
 			role: site.StorageMounts.OverlayRole, tempC: nvmeTemp, state: "active",
 		})

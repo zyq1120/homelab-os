@@ -351,7 +351,7 @@ export interface StorageDrive {
   name: string;
   model: string;
   busType: "Built-in" | "External";
-  interface: "M.2 NVMe" | "Internal SATA 3.0" | "USB 3.0 (nofail)";
+  interface: "M.2 NVMe" | "Internal SATA 3.0" | "USB 3.0 (nofail)" | "SD 卡" | "eMMC";
   mountPoint: string;
   filesystem: string;
   role: string;
@@ -450,6 +450,9 @@ export interface NetworkSnapshot {
     memUsedGb?: number;
     memTotalGb?: number;
     tempC?: number;
+    gpuTempC?: number;
+    nicTempC?: number;
+    wifiTempC?: number;
     fanRpm?: number;
     fan?: FanTelemetry;
     hardwareIo?: HardwareIOTelemetry;

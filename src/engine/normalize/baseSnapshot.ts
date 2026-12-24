@@ -180,6 +180,9 @@ export interface LiveTelemetryPayload {
     memTotalGb?: number;
     uptimeSec?: number;
     tempC?: number;
+    gpuTempC?: number;
+    nicTempC?: number;
+    wifiTempC?: number;
     cpuPowerW?: number;
     fan?: FanTelemetry;
     fanRpm?: number;
@@ -448,8 +451,8 @@ export function createLiveBaseSnapshot(): NetworkSnapshot {
     wanOnline: false,
     scenario: "normal",
     router: {
-      model: "BKHD H31XF-N150",
-      cpuModel: "Intel N150 (4C / 4T)",
+      model: "NanoPi R5C",
+      cpuModel: "RK3568 (4C)",
       osVersion: "OpenWrt",
       kernelVersion: "",
       gatewayIp: inferGatewayIp(),

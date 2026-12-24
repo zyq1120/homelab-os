@@ -150,6 +150,37 @@ export function DriveIoSparkline({
   );
 }
 
+
+// microSD card shape: notched corner, gold contact fingers, capacity label.
+export function SdCardShape({ capacity }: { capacity?: string }) {
+  return (
+    <svg viewBox="0 0 120 140" className="h-full w-full" fill="none" aria-hidden="true">
+      <path d="M14 4 H78 L106 32 V128 Q106 136 98 136 H14 Q6 136 6 128 V12 Q6 4 14 4 Z"
+        fill="#1d2127" stroke="#565e68" strokeWidth="2.5" />
+      <path d="M14 4 H78 L106 32 H86 Q78 32 78 24 V4" fill="#2a2f37" stroke="#565e68" strokeWidth="1.5" />
+      {[0,1,2,3,4,5,6,7].map((i) => (
+        <rect key={i} x={16 + i * 10.5} y={104} width={7} height={24} rx={1.5} fill="#c9a227" opacity={0.9} />
+      ))}
+      <text x="56" y="52" textAnchor="middle" fontSize="17" fontWeight="700" fill="#e5e9ef">microSD</text>
+      <text x="56" y="76" textAnchor="middle" fontSize="15" fill="#9aa3ae">{capacity || "SD"}</text>
+      <text x="56" y="94" textAnchor="middle" fontSize="10" fill="#6b7280">UHS-I</text>
+    </svg>
+  );
+}
+
+// eMMC chip shape: BGA package with pin-1 dot and label.
+export function EmmcChipShape({ capacity }: { capacity?: string }) {
+  return (
+    <svg viewBox="0 0 140 120" className="h-full w-full" fill="none" aria-hidden="true">
+      <rect x="10" y="10" width="120" height="100" rx="8" fill="#1d2127" stroke="#565e68" strokeWidth="2.5" />
+      <rect x="22" y="22" width="96" height="76" rx="5" fill="none" stroke="#3a4048" strokeWidth="1.5" />
+      <circle cx="34" cy="34" r="5" fill="#c8ced6" />
+      <text x="70" y="58" textAnchor="middle" fontSize="18" fontWeight="700" fill="#e5e9ef">eMMC</text>
+      <text x="70" y="80" textAnchor="middle" fontSize="14" fill="#9aa3ae">{capacity || ""}</text>
+    </svg>
+  );
+}
+
 export function NvmeM2CadWireframe() {
   const shortPins = [5.2, 7.6, 10.0, 12.4, 14.2];
   const longPins = Array.from({ length: 14 }, (_, i) => +(21.8 + i * 3.0).toFixed(1));
@@ -270,11 +301,11 @@ export function MobileDriveSelector({
             <div className="flex h-[24px] items-center justify-between gap-1.5">
               {isNvme ? (
                 <div className="h-[16px] w-[58px] shrink-0">
-                  <NvmeM2CadWireframe />
+                  <SdCardShape capacity={d.totalGb ? `${Math.round(d.totalGb)}GB` : undefined} />
                 </div>
               ) : (
                 <div className="h-[22px] w-[31px] shrink-0">
-                  <Sata25HddCadWireframe awake={!isStandby} />
+                  <EmmcChipShape capacity={d.totalGb ? `${Math.round(d.totalGb)}GB` : undefined} />
                 </div>
               )}
               <div className="flex items-center gap-1.5">
@@ -297,7 +328,7 @@ export function MobileDriveSelector({
 
             <div className="min-w-0">
               <div className={`truncate text-[length:var(--u5-fs-base)] font-semibold leading-tight ${isSelected ? "text-[var(--u5-blue)]" : "text-[var(--u5-ink)]"}`}>
-                {isNvme ? "NVMe M.2" : 'SATA 2.5"'}
+                {d.interface}
               </div>
               <div className="u5-mono mt-0.5 truncate text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]" title={d.model || d.mountPoint || d.interface}>
                 {shortModel}
@@ -360,7 +391,7 @@ export function DesktopDriveBayGrid({
         const rootKey = getDriveRootKey(d);
         const isActiveUsage = usageRoot === rootKey;
         const isNvme = d.interface.toLowerCase().includes("nvme") || idx === 0;
-        const slotLabel = isNvme ? tr("槽位 {0} / NVMe M.2", idx + 1) : tr("槽位 {0} / SATA 2.5\"", idx + 1);
+        const slotLabel = `${d.name} / ${d.interface}`;
         return (
           <div
             key={d.id}
@@ -409,11 +440,11 @@ export function DesktopDriveBayGrid({
               <div className="flex shrink-0 items-center justify-end">
                 {isNvme ? (
                   <div className="h-[28px] w-[102px]">
-                    <NvmeM2CadWireframe />
+                    <SdCardShape capacity={d.totalGb ? `${Math.round(d.totalGb)}GB` : undefined} />
                   </div>
                 ) : (
                   <div className="h-[44px] w-[63px]">
-                    <Sata25HddCadWireframe awake={!isStandby} />
+                    <EmmcChipShape capacity={d.totalGb ? `${Math.round(d.totalGb)}GB` : undefined} />
                   </div>
                 )}
               </div>
@@ -503,18 +534,18 @@ export function DesktopDriveSlimSwitcher({
               <div className="flex shrink-0 items-center justify-center">
                 {isNvme ? (
                   <div className="h-[18px] w-[66px]">
-                    <NvmeM2CadWireframe />
+                    <SdCardShape capacity={d.totalGb ? `${Math.round(d.totalGb)}GB` : undefined} />
                   </div>
                 ) : (
                   <div className="h-[26px] w-[37px]">
-                    <Sata25HddCadWireframe awake={!isStandby} />
+                    <EmmcChipShape capacity={d.totalGb ? `${Math.round(d.totalGb)}GB` : undefined} />
                   </div>
                 )}
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className={`truncate text-[length:var(--u5-fs-base)] font-semibold ${isSelected ? "text-[var(--u5-blue)]" : "text-[var(--u5-ink)]"}`}>
-                    {isNvme ? tr("槽位 1 / NVMe M.2") : tr("槽位 2 / SATA 2.5\"")}
+                    {d.name}
                   </span>
                   <DriveActivityLeds readMBs={d.readMBs} writeMBs={d.writeMBs} sleeping={isStandby} />
                   <span

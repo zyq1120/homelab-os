@@ -19,8 +19,8 @@ import {
 export type DiskRoot = "nvme" | "sata";
 
 export const ROOTS = [
-  { id: "nvme", label: "NVMe" },
-  { id: "sata", label: tr("机械盘") },
+  { id: "nvme", label: "SD 卡" },
+  { id: "sata", label: "eMMC" },
 ] as const;
 
 export const POWER: Record<string, string> = {

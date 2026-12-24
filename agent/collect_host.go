@@ -62,7 +62,7 @@ func readLanIPv4(site *config.SiteConfig) string {
 
 func readWanIPv4() (string, bool) {
 	modemIP := activeSite().ModemIP
-	for _, ifName := range []string{"pppoe-wan", "eth0"} {
+	for _, ifName := range []string{"pppoe-wan", "pppoe-WAN", "eth0"} {
 		iface, err := net.InterfaceByName(ifName)
 		if err != nil || iface.Flags&net.FlagUp == 0 {
 			continue
@@ -190,6 +190,9 @@ func (a *Agent) readSystem(conntrackTotal int) SystemTelemetry {
 		a.rates.mu.Unlock()
 	}
 	out.TempC = readCPUTempCPtr("/sys/class/thermal/thermal_zone*")
+	out.GPUTempC = readHwmonTempC("gpu_thermal")
+	out.NICTempC = readHwmonTempC("r8169")
+	out.WiFiTempC = readHwmonTempC("mt7921")
 	if b, err := os.ReadFile("/sys/class/powercap/intel-rapl:0/energy_uj"); err == nil {
 		if uj, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 64); err == nil {
 			now := time.Now()
@@ -209,15 +212,19 @@ func (a *Agent) readSystem(conntrackTotal int) SystemTelemetry {
 	return out
 }
 
-// readCPUTempCPtr reads only an explicit CPU package thermal zone; if absent or unreadable,
-// returns nil rather than fabricating 0 or substituting an unrelated board/PCI/Wi-Fi sensor.
+// readCPUTempCPtr reads only an explicit CPU thermal zone (x86 package temp
+// or ARM SoC cpu-thermal/cpu_thermal, e.g. NanoPi R5C RK3568); if absent or
+// unreadable, returns nil rather than fabricating 0 or substituting an
+// unrelated board/PCI/Wi-Fi sensor.
 func readCPUTempCPtr(zoneGlob string) *float64 {
 	zones, err := filepath.Glob(zoneGlob)
 	if err != nil {
 		return nil
 	}
 	for _, z := range zones {
-		if readTrim(filepath.Join(z, "type")) != "x86_pkg_temp" {
+		switch readTrim(filepath.Join(z, "type")) {
+		case "x86_pkg_temp", "cpu-thermal", "cpu_thermal":
+		default:
 			continue
 		}
 		tBytes, err := os.ReadFile(filepath.Join(z, "temp"))
@@ -251,4 +258,27 @@ func maxFloat(a, b float64) float64 {
 		return a
 	}
 	return b
+}
+
+// readHwmonTempC returns the first hwmon temperature whose device name
+// contains substr (RK3568: gpu_thermal, r8169 NICs, mt7921 WiFi).
+func readHwmonTempC(substr string) *float64 {
+	dirs, _ := filepath.Glob("/sys/class/hwmon/hwmon*")
+	for _, d := range dirs {
+		name, err := os.ReadFile(filepath.Join(d, "name"))
+		if err != nil || !strings.Contains(strings.TrimSpace(string(name)), substr) {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(d, "temp1_input"))
+		if err != nil {
+			continue
+		}
+		milli, err := strconv.ParseFloat(strings.TrimSpace(string(raw)), 64)
+		if err != nil || milli <= 0 {
+			continue
+		}
+		v := round1(milli / 1000)
+		return &v
+	}
+	return nil
 }

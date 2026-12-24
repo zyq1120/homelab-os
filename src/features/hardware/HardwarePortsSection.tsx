@@ -4,6 +4,7 @@ import type { EthernetPort, FanTelemetry, NetworkSnapshot } from "../../types/ne
 import { DeviceIcon } from "../../components/DeviceIcon";
 import type { Perspective } from "../../components/N150Chassis";
 import { FrontInspector, FrontPorts } from "../../components/N150ChassisTwin";
+import { R5CChassis } from "../../components/R5CChassis";
 import {
   DualAreaChart,
   InsetKeyValueRow,
@@ -80,9 +81,9 @@ export function HardwarePortsSection({
         </div>
       )}
 
-      <div className="flex h-[150px] w-full items-center justify-center rounded-[var(--u5-r-panel)] bg-[var(--u5-subtle)] sm:h-[170px]">
+      <div className="flex w-full items-center justify-center rounded-[var(--u5-r-panel)] bg-[var(--u5-subtle)] py-3">
         <div className="flex flex-col items-center gap-2">
-          <div className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">NanoPi R5C · RK3568</div>
+          <R5CChassis size={300} ports={ports} />
           <div className="flex items-end gap-3">
             {ports.map((p) => (
               <button key={p.id} type="button" onClick={() => onSelectPort(p.id)} aria-pressed={activePort?.id === p.id}

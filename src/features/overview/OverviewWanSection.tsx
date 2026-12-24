@@ -12,7 +12,7 @@ import {
 import type { NetworkSnapshot, SnapshotFreshness } from "../../types/network";
 import type { PingProbeItem } from "../../engine/policy6Api";
 import { IspCarrierLogo } from "../../components/IspCarrierLogo";
-import { N150Chassis } from "../../components/N150Chassis";
+import { R5CChassis } from "../../components/R5CChassis";
 import { CapsuleSeg, DualAreaChart, VendorLatencyGrid, fmtGb, fmtMbps, fmtUptimeZh } from "../../components/v5/UniFiPrimitives";
 
 export interface OverviewChartSeries {
@@ -258,7 +258,7 @@ export function OverviewWanSection({
           title={tr("查看硬件与物理网口")}
         >
           <div className="flex h-[122px] w-full items-center justify-center">
-            <N150Chassis size={212} leads ports={snap.ports} />
+            <R5CChassis size={252} ports={snap.ports} />
           </div>
           <span className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
             {tr("运行 {0}", fmtUptimeZh(snap.router.uptimeSec))}
@@ -294,7 +294,13 @@ export function OverviewWanSection({
           <div className="flex flex-col text-[length:var(--u5-fs-sm)]">
             <div className="flex items-center justify-between gap-3 py-[3px]">
               <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-2)]">WAN IPv4</span>
-              <span className="u5-mono truncate text-right font-medium text-[var(--u5-ink)]">{snap.router.wanIp || "-"}</span>
+              <span className="u5-mono truncate text-right font-medium text-[var(--u5-ink)]">
+                {snap.router.wanIp
+                  ? /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(snap.router.wanIp)
+                    ? `${snap.router.wanIp} (CGNAT)`
+                    : snap.router.wanIp
+                  : "-"}
+              </span>
             </div>
             <div className="flex items-center justify-between gap-3 py-[3px]">
               <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-2)]">{tr("IPv6 前缀")}</span>
@@ -315,7 +321,7 @@ export function OverviewWanSection({
               <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-2)]">{tr("温度 / 功耗")}</span>
               <span className="u5-mono whitespace-nowrap font-medium text-[var(--u5-ink)]">
                 {typeof snap.router.tempC === "number" && snap.router.tempC > 0 ? `${Math.round(snap.router.tempC)}°C` : "—"}{" "}
-                {typeof snap.router.cpuPowerW === "number" ? `${snap.router.cpuPowerW.toFixed(1)} W` : ""}
+                {typeof snap.router.cpuPowerW === "number" ? `${snap.router.cpuPowerW.toFixed(1)} W` : tr("功耗系统未提供")}
               </span>
             </div>
             <div className="flex items-center justify-between gap-3 py-[3px]">
@@ -457,8 +463,8 @@ export function OverviewWanSection({
           <div className="flex items-center justify-between gap-3 py-[2px]">
             <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-2)]">{tr("本地存储")}</span>
             <button type="button" onClick={onOpenDrive} className="u5-mono whitespace-nowrap font-medium text-[var(--u5-ink)] hover:text-[var(--u5-blue)]">
-              {nvmeDrive ? `NVMe ${typeof nvmeDrive.tempC === "number" && nvmeDrive.tempC > 0 ? `${Math.round(nvmeDrive.tempC)}°C` : "—"}` : "-"}
-              {sataDrive ? `  SATA ${sataDrive.state === "standby" ? tr("休眠") : typeof sataDrive.tempC === "number" && sataDrive.tempC > 0 ? `${Math.round(sataDrive.tempC)}°C` : "—"}` : ""}
+              {nvmeDrive ? `SD 卡 ${nvmeDrive.totalGb ? `${nvmeDrive.usedGb}/${nvmeDrive.totalGb} GB` : typeof nvmeDrive.tempC === "number" && nvmeDrive.tempC > 0 ? `${Math.round(nvmeDrive.tempC)}°C` : "—"}` : "-"}
+              {sataDrive ? `  eMMC ${sataDrive.totalGb ? `${sataDrive.usedGb}/${sataDrive.totalGb} GB` : "—"}` : ""}
             </button>
           </div>
         </div>

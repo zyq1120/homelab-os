@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"runtime"
 	"slices"
@@ -68,7 +70,7 @@ func NewWANClient(connections int, meter *TrafficMeter) *speedtest.Speedtest {
 	speedtest.WithDoer(&http.Client{Timeout: 15 * time.Second})(client)
 	cfg := &speedtest.UserConfig{PingMode: speedtest.HTTP, MaxConnections: connections}
 	client.NewUserConfig(cfg)
-	cfg.T.DialContext = meter.wrap(cfg.T.DialContext)
+	cfg.T.DialContext = meter.wrap(realDNSDialContext(cfg.T.DialContext))
 	return client
 }
 
@@ -389,5 +391,45 @@ func ReadWANEvents(pipe io.Reader, progress func(WANEvent)) (*model.SpeedTestRes
 		if progress != nil {
 			progress(event)
 		}
+	}
+}
+
+// realDNSDialContext bypasses the router's fake-ip DNS (198.18.0.0/15),
+// which the gateway's own traffic cannot route through the proxy TUN:
+// speedtest.net resolved to a fake IP and every connection timed out.
+// Resolve via a public domestic resolver and dial the real address;
+// TLS ServerName still comes from the URL host in http.Transport.
+var fakeIPNet = netip.MustParsePrefix("198.18.0.0/15")
+
+func realDNSDialContext(next func(ctx context.Context, network, addr string) (net.Conn, error)) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	resolver := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
+		d := net.Dialer{Timeout: 4 * time.Second}
+		return d.DialContext(ctx, "udp", "223.5.5.5:53")
+	}}
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil || net.ParseIP(host) != nil {
+			return next(ctx, network, addr)
+		}
+		ips, err := resolver.LookupIPAddr(ctx, host)
+		if err != nil || len(ips) == 0 {
+			return next(ctx, network, addr)
+		}
+		var lastErr error
+		for _, ipa := range ips {
+			ip, ok := netip.AddrFromSlice(ipa.IP)
+			if !ok || fakeIPNet.Contains(ip.Unmap()) {
+				continue
+			}
+			conn, err := next(ctx, network, net.JoinHostPort(ipa.IP.String(), port))
+			if err == nil {
+				return conn, nil
+			}
+			lastErr = err
+		}
+		if lastErr != nil {
+			return nil, lastErr
+		}
+		return next(ctx, network, addr)
 	}
 }

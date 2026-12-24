@@ -40,6 +40,20 @@ func TestWANPrefixAndFreshness(t *testing.T) {
 	}
 }
 
+func TestWANAssignmentIStoreOSUppercaseCGNAT(t *testing.T) {
+	// iStoreOS (NanoPi R5C): interfaces WAN/WAN_6, l3_device pppoe-WAN,
+	// WAN IPv4 in CGNAT shared space 100.64.0.0/10.
+	raw := `{"interface":[
+ {"interface":"WAN","l3_device":"pppoe-WAN","proto":"pppoe","up":true,"ipv4-address":[{"address":"100.122.75.80","mask":32}],"ipv6-prefix":[]},
+ {"interface":"WAN_6","l3_device":"pppoe-WAN","proto":"dhcpv6","up":true,
+  "ipv6-prefix":[{"address":"2409:8a30:9ee1:e9b0::","mask":60,"preferred":155827,"valid":242227}]}
+ ]}`
+	e := ParseWANAssignment([]byte(raw), "boot/23")
+	if e.IP != "100.122.75.80" || e.Prefix != "2409:8a30:9ee1:e9b0::/60" {
+		t.Fatal(e)
+	}
+}
+
 func TestWANJournalChangesRetentionAndRetry(t *testing.T) {
 	d := t.TempDir()
 	j := WANJournal{Dir: filepath.Join(d, "apps", "hl-home", WANJournalName)}

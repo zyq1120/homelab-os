@@ -73,10 +73,30 @@ function partitionByApNodes(
       ...b,
       key: idx === 0 ? b.key : `${ap.id}:${b.key}`,
     }));
-    const rates = measuredRates(clients);
     const matchedClient = snap.clients.find(
-      (c) => (ap.mac && c.mac.toLowerCase() === ap.mac.toLowerCase()) || c.id === ap.id,
+      (c) =>
+        (ap.mac && c.mac.toLowerCase() === ap.mac.toLowerCase()) ||
+        c.id === ap.id ||
+        (ap.ip && c.ip === ap.ip),
     );
+    // Downstream router (double NAT): the AP node IS the .150 client, so
+    // its aggregate rate is that client's measured rate, not a sum of
+    // (invisible) downstream clients.
+    let rates =
+      clients.length > 0
+        ? measuredRates(clients)
+        : matchedClient
+          ? measuredRates([matchedClient])
+          : measuredRates(clients);
+    // Client-rate attribution can read 0 for a double-NAT aggregate while
+    // the LAN uplink port (eth1) carries its real traffic; use the port
+    // counters as the honest aggregate for the downstream-router node.
+    if ((!rates.rxMbps && !rates.txMbps) && matchedClient) {
+      const uplink = snap.ports?.find((pt) => pt.id.toLowerCase() === "eth1");
+      if (uplink && (uplink.rxMbps || uplink.txMbps)) {
+        rates = { rxMbps: uplink.rxMbps, txMbps: uplink.txMbps };
+      }
+    }
     const isMesh = /mesh|无线/i.test(`${ap.model} ${ap.backhaul}`);
     return { ap, clientId: matchedClient?.id, clients, buckets, ...rates, isMesh };
   });
@@ -222,7 +242,16 @@ function makeClientNode(c: ClientDevice, x: number, y: number, withLinkSubtitle:
 }
 
 function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
-  const { snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount, collapsed, narrow } = input;
+  const { snap, groupBy, livingGroups, bedroomClients, onlineCount, collapsed, narrow } = input;
+  // AP/downstream-router nodes already represent their client entry
+  // (e.g. Ruijie at 192.168.6.150); exclude it from wired-direct so the
+  // topology does not model the same device twice.
+  const apClientKeys = new Set(
+    (snap.apNodes ?? []).flatMap((ap) => [ap.mac?.toLowerCase(), ap.ip, ap.id].filter(Boolean) as string[]),
+  );
+  const wiredDirect = input.wiredDirect.filter(
+    (c) => !apClientKeys.has(c.mac.toLowerCase()) && !apClientKeys.has(c.ip) && !apClientKeys.has(c.id),
+  );
   const outNodes: TopoNode[] = [];
   const outEdges: TopoEdge[] = [];
   const totalDown = snap.router.wan1DownMbps;

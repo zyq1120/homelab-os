@@ -56,17 +56,22 @@ func ParseWANAssignment(raw []byte, session string) WANAssignment {
 	}
 	out := WANAssignment{Session: session}
 	for _, nic := range status.Interfaces {
-		if !nic.Up || nic.Device != "pppoe-wan" {
+		// iStoreOS names the interface WAN/WAN_6 with l3_device pppoe-WAN;
+		// match case-insensitively so both spellings work.
+		if !nic.Up || !strings.EqualFold(nic.Device, "pppoe-wan") {
 			continue
 		}
-		switch nic.Name {
+		switch strings.ToLower(nic.Name) {
 		case "wan":
 			if nic.Proto != "pppoe" {
 				continue
 			}
 			for _, item := range nic.Addresses {
 				ip, err := netip.ParseAddr(item.Address)
-				if err == nil && ip.Is4() && ip.IsGlobalUnicast() {
+				// Accept CGNAT shared address space (100.64.0.0/10, e.g.
+				// China Mobile) as the real WAN IPv4; it is not global
+				// unicast but it is the address the line actually holds.
+				if err == nil && ip.Is4() && (ip.IsGlobalUnicast() || isCGNAT(ip)) {
 					out.IP = ip.String()
 					break
 				}
@@ -91,8 +96,21 @@ func ParseWANAssignment(raw []byte, session string) WANAssignment {
 	return out
 }
 
+func isCGNAT(ip netip.Addr) bool { return ip.Is4() && cgnatPrefix.Contains(ip) }
+
+// pppoeIface finds the PPPoE l3 device under either spelling
+// (pppoe-wan on stock OpenWrt, pppoe-WAN on iStoreOS).
+func pppoeIface() (*net.Interface, error) {
+	for _, name := range []string{"pppoe-wan", "pppoe-WAN"} {
+		if nic, err := net.InterfaceByName(name); err == nil {
+			return nic, nil
+		}
+	}
+	return nil, errors.New("pppoe interface not found")
+}
+
 func readWANAssignment(ctx context.Context, boot string) WANAssignment {
-	nic, err := net.InterfaceByName("pppoe-wan")
+	nic, err := pppoeIface()
 	if err != nil || nic.Flags&net.FlagUp == 0 || boot == "" {
 		return WANAssignment{}
 	}
@@ -110,7 +128,7 @@ func readWANAssignment(ctx context.Context, boot string) WANAssignment {
 	}
 	// A service restart keeps the existing kernel link. A new PPP link gets
 	// another index, even if the ISP leases the very same IPv4 address.
-	live, err := net.InterfaceByName("pppoe-wan")
+	live, err := pppoeIface()
 	if err != nil || live.Index != nic.Index {
 		return WANAssignment{}
 	}
