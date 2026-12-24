@@ -2,7 +2,7 @@ import { tr } from "../../i18n/index.ts";
 import { useState } from "react";
 import type { EthernetPort, FanTelemetry, NetworkSnapshot } from "../../types/network";
 import { DeviceIcon } from "../../components/DeviceIcon";
-import { N150Chassis, type Perspective } from "../../components/N150Chassis";
+import type { Perspective } from "../../components/N150Chassis";
 import { FrontInspector, FrontPorts } from "../../components/N150ChassisTwin";
 import {
   DualAreaChart,
@@ -45,7 +45,7 @@ export function HardwarePortsSection({
   ports,
   activePort,
   activePortChart,
-  fan,
+  fan: _fan,
   compact,
   onSelectPort,
 }: {
@@ -57,8 +57,7 @@ export function HardwarePortsSection({
   compact: boolean;
   onSelectPort: (id: string) => void;
 }) {
-  const [chassisView, setChassisView] = useState<Perspective>("rear");
-  const [chassisManual, setChassisManual] = useState(false);
+  const [chassisView] = useState<Perspective>("rear");
   const [selectedFrontPort, setSelectedFrontPort] = useState<string>("HDMI");
 
   const peakUp = activePortChart.up.length > 0 ? Math.max(...activePortChart.up) : 0;
@@ -73,7 +72,7 @@ export function HardwarePortsSection({
       {!compact && (
         <div className="flex flex-col gap-0.5">
           <span className="whitespace-nowrap text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">
-            BKHD H31XF-N150
+            NanoPi R5C
           </span>
           <div className="u5-mono truncate text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
             {snap.router.cpuModel} / {snap.router.osVersion}
@@ -81,25 +80,21 @@ export function HardwarePortsSection({
         </div>
       )}
 
-      <div className="u5-n150-stage relative flex h-[210px] w-full items-center justify-center overflow-hidden sm:h-[250px] lg:h-[260px] [&_.bk-drawing]:!my-0 [&_.bk-drawing]:shrink-0">
-        <N150Chassis
-          view={chassisView}
-          manual={chassisManual}
-          artPrefix="hw-front"
-          onCamera={(v, m) => {
-            setChassisView(v);
-            setChassisManual(m);
-          }}
-          select={(id) => {
-            const hit = ports.find((p) => p.id.toLowerCase() === id.toLowerCase());
-            if (hit) onSelectPort(hit.id);
-            else setSelectedFrontPort(id);
-          }}
-          ports={ports}
-          io={snap.router.hardwareIo}
-          online={true}
-          rpm={fan?.rpm ?? snap.router.fanRpm}
-        />
+      <div className="flex h-[150px] w-full items-center justify-center rounded-[var(--u5-r-panel)] bg-[var(--u5-subtle)] sm:h-[170px]">
+        <div className="flex flex-col items-center gap-2">
+          <div className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">NanoPi R5C · RK3568</div>
+          <div className="flex items-end gap-3">
+            {ports.map((p) => (
+              <button key={p.id} type="button" onClick={() => onSelectPort(p.id)} aria-pressed={activePort?.id === p.id}
+                className={`flex flex-col items-center gap-1 rounded-[var(--u5-r-ctrl)] px-3 py-2 ${activePort?.id === p.id ? "bg-[var(--u5-selected)]" : "hover:bg-[var(--u5-hover)]"}`}>
+                <PortSocketSvg up={p.status !== "down"} speedMbps={p.speedMbps} selected={activePort?.id === p.id} />
+                <span className="u5-mono text-[length:var(--u5-fs-xs)] font-semibold uppercase">{p.id}</span>
+                <span className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{p.id === "eth0" ? "WAN" : p.id === "eth1" ? "LAN" : "USB 网卡"}</span>
+              </button>
+            ))}
+          </div>
+          <div className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">USB-C 电源 · HDMI · USB 3.0 · microSD</div>
+        </div>
       </div>
 
       <div className="flex flex-col gap-2">
@@ -113,7 +108,7 @@ export function HardwarePortsSection({
             />
           </div>
         ) : (
-          <div className="grid min-h-[84px] w-full grid-cols-6 items-center gap-1.5 lg:hidden" role="group" aria-label={tr("背面 6 口 2.5G 物理网口")}>
+          <div className="grid min-h-[84px] w-full grid-cols-3 items-center gap-1.5 lg:hidden" role="group" aria-label={tr("R5C 物理网口")}>
             {ports.map((p) => {
               const isSelected = activePort?.id === p.id;
               const up = p.status !== "down";

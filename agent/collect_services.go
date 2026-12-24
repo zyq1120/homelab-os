@@ -93,14 +93,18 @@ func detectWanL3Device() string {
 	if dev := currentWanDevice(); dev != "" {
 		return dev
 	}
-	return "pppoe-wan"
+	return "pppoe-WAN"
 }
 
 // SQM writes require the device reported by the router, never a guessed name.
 func currentWanDevice() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
+	// R5C/iStoreOS names the WAN interface "WAN" (pppoe-WAN), not "wan".
 	out, err := sysx.Command(ctx, "ubus", "call", "network.interface.wan", "status").Output()
+	if err != nil {
+		out, err = sysx.Command(ctx, "ubus", "call", "network.interface.WAN", "status").Output()
+	}
 	if err == nil {
 		var st struct {
 			L3Device string `json:"l3_device"`

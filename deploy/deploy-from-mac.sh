@@ -10,7 +10,7 @@ target="root@$ROUTER_HOST"
 default_app=/mnt/nvme-docker/apps/hl-home
 app="${HL_APP_DIR:-$default_app}"
 mount_point="${HL_DATA_MOUNT:-/mnt/nvme-docker}"
-binary="$ROOT_DIR/deploy/bin/homelab-agent-linux-amd64"
+binary="$ROOT_DIR/deploy/bin/homelab-agent-linux-arm64"
 
 check_arguments() {
   local safe='^/[A-Za-z0-9._/-]+$'
@@ -30,13 +30,13 @@ build_gateway() {
   (cd agent && go vet ./...)
   pnpm build
   mkdir -p deploy/bin
-  (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$binary" .)
+  (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o "$binary" .)
 }
 
 initialize_gateway() {
   # Refuse to touch the gateway until the parts only its owner can provide exist.
   ssh "$target" "set -e
-    [ \"\$(uname -m)\" = x86_64 ] || { echo \"This build is for x86-64, the gateway is \$(uname -m)\" >&2; exit 1; }
+    [ \"\$(uname -m)\" = aarch64 ] || { echo \"This build is for ARM64 (R5C), the gateway is \$(uname -m)\" >&2; exit 1; }
     for tool in curl flock jsonfilter nft sha256sum; do
       command -v \$tool >/dev/null || { echo \"Install \$tool on the gateway first\" >&2; exit 1; }
     done
@@ -91,7 +91,7 @@ deploy_gateway() {
   sha=$(shasum -a 256 "$binary" | awk '{print $1}')
   stage=$(ssh "$target" "set -e; grep -q ' $mount_point ' /proc/mounts; cd '$app'; mktemp -d .release.XXXXXX")
   [[ "$stage" =~ ^\.release\.[a-zA-Z0-9]+$ ]] || return 1
-  COPYFILE_DISABLE=1 tar --no-xattrs -czf - -C "$ROOT_DIR" dist deploy/bin/homelab-agent-linux-amd64 deploy/homelab-guardian.init |
+  COPYFILE_DISABLE=1 tar --no-xattrs -czf - -C "$ROOT_DIR" dist deploy/bin/homelab-agent-linux-arm64 deploy/homelab-guardian.init |
     ssh "$target" "tar -C '$app/$stage' -xzf -"
   ssh "$target" "sh -se -- '$stage' '$sha' '$version' '$install_mode' '$app'" <<'REMOTE'
 cd "${5:-/mnt/nvme-docker/apps/hl-home}"
@@ -134,7 +134,7 @@ if [ "$first_install" = no ]; then
   cp -p "$init" "$stage/previous-guardian.init"
   cp -p "$guard" "$stage/previous-guardian"
 fi
-new=$stage/deploy/bin/homelab-agent-linux-amd64
+new=$stage/deploy/bin/homelab-agent-linux-arm64
 check_sha() {
   actual=$(sha256sum "$1") || return 1
   [ "${actual%% *}" = "$expected" ]

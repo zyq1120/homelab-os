@@ -1,0 +1,68 @@
+{
+  "hostName": "NanoPi R5C",
+  "routerLabel": "R5C 主路由",
+  "gatewayIp": "192.168.1.1",
+  "lanSubnet": "192.168.1.0/24",
+  "rescuePort": 4443,
+  "allowedHosts": ["192.168.1.1", "100.64.0.1"],
+  "speedHosts": [],
+  "privateDomains": ["lan", "local"],
+  "protectedDomains": ["homeassistant.local", "localhost", "local"],
+  "apNodes": [
+    {
+      "id": "ruijie",
+      "name": "锐捷下级路由（双 NAT 聚合）",
+      "model": "Ruijie",
+      "ip": "192.168.1.150",
+      "mac": "02:00:00:00:00:01",
+      "isMesh": false,
+      "location": "家中",
+      "uplinkNode": "router",
+      "uplinkBand": "wired",
+      "uplinkSsid": "ETH1 1G"
+    }
+  ],
+  "infraMacs": ["02:00:00:00:00:01"],
+  "infraMacMasks": [],
+  "roomPresence": {},
+  "driveRoots": [
+    {"key": "nvme", "label": "SD 卡数据卷", "subtitle": "HomeLab 数据 / 文件", "path": "/mnt/mmc0-1", "filesystem": "ext4", "requireMount": true},
+    {"key": "sata", "label": "eMMC 数据卷", "subtitle": "Docker / Home Assistant", "path": "/mnt/mmc2-4", "filesystem": "ext4", "requireMount": true}
+  ],
+  "storageMounts": {
+    "primaryMount": "/mnt/mmc0-1",
+    "secondaryMount": "/mnt/mmc2-4",
+    "overlayMount": "/overlay",
+    "primaryBlockDev": "/dev/mmcblk0p1",
+    "secondaryBlockDev": "/dev/mmcblk2p4",
+    "overlayBlockDev": "/dev/mmcblk2p3",
+    "primaryFs": "ext4",
+    "secondaryFs": "ext4",
+    "overlayFs": "ext4",
+    "primaryLabel": "SD 卡",
+    "secondaryLabel": "eMMC 数据区",
+    "overlayLabel": "系统 Overlay",
+    "primaryRole": "HomeLab 数据与文件",
+    "secondaryRole": "Docker 与 Home Assistant",
+    "overlayRole": "系统固件与基础配置",
+    "routerDataDir": "/mnt/mmc0-1/apps/hl-home"
+  },
+  "haRecorderDb": "/mnt/mmc2-4/homeassistant/config/home-assistant_v2.db",
+  "haStorageDir": "/mnt/mmc2-4/homeassistant/config/.storage",
+  "probeTargets": {
+    "localUrl": "http://192.168.1.1:4180",
+    "externalHost": "",
+    "extraTcp": ["127.0.0.1:9090"],
+    "localDns": "127.0.0.1:53",
+    "pingHosts": ["223.5.5.5"],
+    "proxyGroups": ["GLOBAL"]
+  },
+  "speedNodeLabel": "外网测速节点",
+  "escapeInterface": "",
+  "containers": {
+    "homeassistant": {"role": "智能家居", "webUrl": "http://192.168.1.1:8123"}
+  },
+  "autopilot": {"hosts": [], "lanes": []},
+  "speedTest": {},
+  "proxyView": {}
+}
