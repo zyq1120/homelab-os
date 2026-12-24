@@ -207,7 +207,7 @@ function openProxySpeedStream(target: string, cb: StreamCallbacks) {
             running: false,
             stage: "idle",
             phaseText: "",
-            errorMsg: msg.routed === false ? tr("节点 {0} 未加入 Speedtest 分组，无法路由测速", target) : tr("代理吞吐测速失败，请切换节点重试"),
+            errorMsg: msg.routed === false ? tr("节点 {0} 不在任何可切换代理组中，无法路由测速", target) : tr("代理吞吐测速失败，请切换节点重试"),
           });
           return;
         }
@@ -449,8 +449,10 @@ export function useSpeedTestRunner({
   const proxyNodes = useMemo(() => {
     const out: string[] = [];
     for (const g of proxyNodeTree) {
-      if (g.value && !out.includes(g.value)) out.push(g.value);
+      // Leaf nodes first so the default selection is a real node, not a
+      // group name (single-group setups like OpenClash PROXY).
       for (const c of g.children) if (!out.includes(c.value)) out.push(c.value);
+      if (g.value && !out.includes(g.value)) out.push(g.value);
     }
     return out;
   }, [proxyNodeTree]);

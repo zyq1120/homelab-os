@@ -152,7 +152,7 @@ func (h speedRoutes) handleProxySpeedtest(w http.ResponseWriter, r *http.Request
 
 	speedGroup := a.siteConfig().SpeedTest.ProxyGroup
 	sh := streamsRoutes{a}
-	resolvedLeaf, speedTarget, prevSel := sh.resolveProxySpeedTarget(target, speedGroup)
+	resolvedLeaf, speedTarget, prevSel, effGroup := sh.resolveProxySpeedTarget(target, speedGroup)
 	latencyMs, aborted := sh.measureProxyLatency(r.Context(), resolvedLeaf)
 	if aborted {
 		return
@@ -163,11 +163,11 @@ func (h speedRoutes) handleProxySpeedtest(w http.ResponseWriter, r *http.Request
 	var upBytes int64
 	inSpeedGroup := speedTarget != ""
 	if inSpeedGroup {
-		if restore, switched := sh.switchSpeedtestGroup(speedGroup, speedTarget, prevSel); switched {
+		if restore, switched := sh.switchSpeedtestGroup(effGroup, speedTarget, prevSel); switched {
 			defer restore()
 			proxyURL, proxyErr := readNikkiMixedProxyURL()
 			if proxyErr != nil || proxyURL == nil {
-				writeJSONStatus(w, http.StatusBadGateway, map[string]any{"ok": false, "error": "无法解析本地 Nikki 代理地址，已中止测速防止误走直连"})
+				writeJSONStatus(w, http.StatusBadGateway, map[string]any{"ok": false, "error": "无法解析本地代理地址，已中止测速防止误走直连"})
 				return
 			}
 			runRes, runErr := (gatewayBridge{a}).runProxy(r.Context(), gw.ProxyWorkerConfig{

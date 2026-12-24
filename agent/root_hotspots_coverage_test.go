@@ -1206,15 +1206,15 @@ func TestHotspot_StreamsAndSpeedRoutes(t *testing.T) {
 
 	// resolveProxySpeedTarget, measureProxyLatency, switchSpeedtestGroup
 	sh := streamsRoutes{a}
-	leaf, speedTgt, prev := sh.resolveProxySpeedTarget("Group-X", "Speedtest")
+	leaf, speedTgt, prev, _ := sh.resolveProxySpeedTarget("Group-X", "Speedtest")
 	if leaf != "Leaf-B" || speedTgt != "Leaf-B" || prev != "Node-A" {
 		t.Fatalf("resolveProxySpeedTarget Group-X: %q %q %q", leaf, speedTgt, prev)
 	}
-	leaf2, speedTgt2, _ := sh.resolveProxySpeedTarget("Node-A", "Speedtest")
+	leaf2, speedTgt2, _, _ := sh.resolveProxySpeedTarget("Node-A", "Speedtest")
 	if leaf2 != "Node-A" || speedTgt2 != "Node-A" {
 		t.Fatalf("resolveProxySpeedTarget Node-A: %q %q", leaf2, speedTgt2)
 	}
-	_, speedTgt3, _ := sh.resolveProxySpeedTarget("Outside", "Speedtest")
+	_, speedTgt3, _, _ := sh.resolveProxySpeedTarget("Outside", "Speedtest")
 	if speedTgt3 != "" {
 		t.Fatalf("expected Outside not in speed group, got %q", speedTgt3)
 	}

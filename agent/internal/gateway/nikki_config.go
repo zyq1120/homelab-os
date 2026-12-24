@@ -142,11 +142,17 @@ func RenderNikkiRules(origBytes []byte, rules []string, expectedVersion string) 
 	return []byte(newContent), nil
 }
 
+// ReadNikkiMixedProxyURL returns the local Mihomo mixed/http proxy URL.
+// Nikki is tried first; OpenClash (http_port, then mixed_port) is the
+// fallback so proxy speed tests also work on OpenClash gateways.
 func ReadNikkiMixedProxyURL() (*url.URL, error) {
 	port := "7890"
-	if b, err := CmdOutputTimeout(3*time.Second, "uci", "-q", "get", "nikki.mixin.mixed_port"); err == nil {
-		if p := strings.TrimSpace(string(b)); p != "" {
-			port = p
+	for _, key := range []string{"nikki.mixin.mixed_port", "openclash.config.http_port", "openclash.config.mixed_port"} {
+		if b, err := CmdOutputTimeout(3*time.Second, "uci", "-q", "get", key); err == nil {
+			if p := strings.TrimSpace(string(b)); p != "" {
+				port = p
+				break
+			}
 		}
 	}
 	if pNum, err := strconv.Atoi(port); err != nil || pNum < 1 || pNum > 65535 {

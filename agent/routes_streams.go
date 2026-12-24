@@ -165,7 +165,7 @@ func (h streamsRoutes) handleProxySpeedtestStream(w http.ResponseWriter, r *http
 
 	speedGroup := h.a.siteConfig().SpeedTest.ProxyGroup
 	var (
-		resolvedLeaf, speedTarget, prevSel = h.resolveProxySpeedTarget(target, speedGroup)
+		resolvedLeaf, speedTarget, prevSel, effGroup = h.resolveProxySpeedTarget(target, speedGroup)
 		meta                               proxyBenchMeta
 		downRes                            proxyDownResult
 		upRes                              proxyUpResult
@@ -181,11 +181,11 @@ func (h streamsRoutes) handleProxySpeedtestStream(w http.ResponseWriter, r *http
 
 	inSpeedGroup := speedTarget != ""
 	if inSpeedGroup {
-		if restore, switched := h.switchSpeedtestGroup(speedGroup, speedTarget, prevSel); switched {
+		if restore, switched := h.switchSpeedtestGroup(effGroup, speedTarget, prevSel); switched {
 			defer restore()
 			proxyURL, proxyErr := readNikkiMixedProxyURL()
 			if proxyErr != nil || proxyURL == nil {
-				sendSSE(map[string]any{"phase": "error", "error": "无法解析本地 Nikki 代理地址，已中止测速防止误走直连"})
+				sendSSE(map[string]any{"phase": "error", "error": "无法解析本地代理地址，已中止测速防止误走直连"})
 				return
 			}
 			cfg := gw.ProxyWorkerConfig{
@@ -242,7 +242,12 @@ func (h streamsRoutes) handleProxySpeedtestStream(w http.ResponseWriter, r *http
 	})
 }
 
-func (h streamsRoutes) resolveProxySpeedTarget(target, speedGroup string) (resolvedLeaf, speedTarget, prevSel string) {
+// resolveProxySpeedTarget finds the leaf node and the Selector group that
+// can route the bench through it. When no dedicated speed-test group is
+// configured (e.g. OpenClash setups with a single PROXY group), it falls
+// back to any Selector group containing the target leaf; the group is
+// switched for the test and restored afterwards by the caller.
+func (h streamsRoutes) resolveProxySpeedTarget(target, speedGroup string) (resolvedLeaf, speedTarget, prevSel, effGroup string) {
 	ob := opsBridge(h)
 	ob.refreshMihomoMeta(true)
 	mi := ob.readMihomoCached()
@@ -266,24 +271,49 @@ func (h streamsRoutes) resolveProxySpeedTarget(target, speedGroup string) (resol
 		}
 		resolvedLeaf = mp.Now
 	}
-	sg, hasSpeedGroup := parsed[speedGroup]
-	if !hasSpeedGroup {
-		return resolvedLeaf, "", ""
-	}
-	prevSel = sg.Now
-	for _, item := range sg.All {
-		if item == target {
-			return resolvedLeaf, target, prevSel
-		}
-	}
-	if resolvedLeaf != "" && resolvedLeaf != target {
+	matchIn := func(name string, sg mProxy) (string, bool) {
 		for _, item := range sg.All {
-			if item == resolvedLeaf {
-				return resolvedLeaf, resolvedLeaf, prevSel
+			if item == target {
+				return target, true
 			}
 		}
+		if resolvedLeaf != "" && resolvedLeaf != target {
+			for _, item := range sg.All {
+				if item == resolvedLeaf {
+					return resolvedLeaf, true
+				}
+			}
+		}
+		return "", false
 	}
-	return resolvedLeaf, "", prevSel
+	if sg, ok := parsed[speedGroup]; ok && speedGroup != "" {
+		if tgt, hit := matchIn(speedGroup, sg); hit {
+			return resolvedLeaf, tgt, sg.Now, speedGroup
+		}
+		return resolvedLeaf, "", sg.Now, speedGroup
+	}
+	// No dedicated group configured or it does not exist: use any Selector
+	// group that contains the leaf, preferring one already selecting it.
+	var fallbackName, fallbackTgt, fallbackPrev string
+	for name, mp := range parsed {
+		if mp.Type != "Selector" || len(mp.All) == 0 {
+			continue
+		}
+		tgt, hit := matchIn(name, mp)
+		if !hit {
+			continue
+		}
+		if mp.Now == tgt {
+			return resolvedLeaf, tgt, mp.Now, name
+		}
+		if fallbackName == "" {
+			fallbackName, fallbackTgt, fallbackPrev = name, tgt, mp.Now
+		}
+	}
+	if fallbackName != "" {
+		return resolvedLeaf, fallbackTgt, fallbackPrev, fallbackName
+	}
+	return resolvedLeaf, "", "", speedGroup
 }
 
 func (h streamsRoutes) measureProxyLatency(ctx context.Context, resolvedLeaf string) (int, bool) {
