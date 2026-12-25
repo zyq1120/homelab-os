@@ -22,7 +22,7 @@ import { TopologyCanvasView } from "../features/topology/TopologyCanvasView";
 import { TopologyNodeOverlay, TopologySpotlightBar } from "../features/topology/TopologyNodeOverlay";
 import { TopologyControls } from "../features/topology/TopologyControls";
 import { MobileTopologyTree } from "./observe/MobileTopologyTree";
-import { useRuijieClients } from "../features/clients/ruijie";
+import { useRuijieStatus } from "../features/clients/ruijie";
 
 export {
   classifyDeviceCategory,
@@ -185,7 +185,7 @@ export function FlowTree({
   const forceExpandSsids = Boolean(query.trim()) || bandFilter !== "all" || uplinkFilter !== "all" || onlyActiveRate || (showOffline && !showOnline);
   const collapsed = useMemo<Record<string, boolean>>(() => (forceExpandSsids ? {} : savedGroups), [forceExpandSsids, savedGroups]);
 
-  const ruijieClients = useRuijieClients();
+  const { clients: ruijieClients, wans: ruijieWans } = useRuijieStatus();
   const onlineClients = useMemo(
     () => filterTopologyClients([...snap.clients, ...ruijieClients], { showOnline, showOffline, onlyActiveRate, uplinkFilter, bandFilter, query }),
     [snap.clients, ruijieClients, bandFilter, query, showOnline, showOffline, onlyActiveRate, uplinkFilter],
@@ -194,8 +194,8 @@ export function FlowTree({
   const { livingGroups, wiredDirect, bedroomClients } = useMemo(() => groupTopologyClients(onlineClients, groupBy), [onlineClients, groupBy]);
 
   const { nodes, edges, canvasW: rawCanvasW, canvasH, right } = useMemo(
-    () => buildTopologyGraph({ snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount: onlineClients.length, collapsed, narrow, orientation }),
-    [snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineClients.length, collapsed, narrow, orientation],
+    () => buildTopologyGraph({ snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount: onlineClients.length, collapsed, narrow, orientation, ruijieWans }),
+    [snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineClients.length, collapsed, narrow, orientation, ruijieWans],
   );
   const canvasW = orientation === "horizontal" && !narrow ? Math.min(1220, right + 135) : rawCanvasW;
   const nodesRef = useRef(nodes);
@@ -267,7 +267,7 @@ export function FlowTree({
           <div ref={stageRef} style={{ width: Math.round(canvasW * zoom), height: Math.round(canvasH * zoom) }} className="relative">
             <div style={{ width: canvasW, height: canvasH, transform: `scale(${zoom})`, transformOrigin: "top left" }} className="relative">
               <TopologyCanvasView edges={edges} canvasW={canvasW} canvasH={canvasH} animating orientation={orientation} spotEdges={spot ? spot.edges : null} />
-              <TopologyNodeOverlay nodes={nodes} ports={snap.ports} collapsed={collapsed} forceExpandSsids={forceExpandSsids} narrow={narrow} orientation={orientation} zoom={zoom} spotlightId={spotlightId} spot={spot} onToggleCollapse={toggleCollapse} onSpotlight={onSpotlight} onSelectClient={onSelectClient} />
+              <TopologyNodeOverlay nodes={nodes} edges={edges} ports={snap.ports} collapsed={collapsed} forceExpandSsids={forceExpandSsids} narrow={narrow} orientation={orientation} zoom={zoom} spotlightId={spotlightId} spot={spot} onToggleCollapse={toggleCollapse} onSpotlight={onSpotlight} onSelectClient={onSelectClient} />
             </div>
           </div>
         </div>

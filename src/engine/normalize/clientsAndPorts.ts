@@ -375,6 +375,8 @@ export function normalizePorts(
       txMbps: lp.ratesValid === false ? undefined : finiteNum(lp.txMbps),
       crcErrors: crcNum !== undefined ? crcNum : 0,
       ratesValid: lp.ratesValid,
+      ipv4: Array.isArray(lp.ipv4) ? lp.ipv4.filter((s) => typeof s === "string") : undefined,
+      ipv6: Array.isArray(lp.ipv6) ? lp.ipv6.filter((s) => typeof s === "string") : undefined,
       linkFlaps: 0,
     });
   }

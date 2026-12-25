@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -22,6 +23,55 @@ type rawPortRead struct {
 	crc      uint64
 	crcOK    bool
 	sampleAt time.Time
+	ipv4     []string
+	ipv6     []string
+}
+
+// portAddresses resolves the addresses actually bound to a physical port:
+// the port itself, its bridge (LAN), or a PPPoE session riding on it (WAN).
+func portAddresses(name string) (ipv4, ipv6 []string) {
+	candidates := []string{name}
+	if entries, err := os.ReadDir("/sys/class/net"); err == nil {
+		for _, e := range entries {
+			dev := e.Name()
+			if _, err := os.Stat(filepath.Join("/sys/class/net", dev, "brif", name)); err == nil {
+				candidates = append(candidates, dev) // bridge containing this port
+			}
+			if strings.HasPrefix(dev, "pppoe-") {
+				if raw, err := os.ReadFile(filepath.Join("/sys/class/net", dev, "lower_"+name, "ifindex")); err == nil && len(raw) > 0 {
+					candidates = append(candidates, dev)
+				} else if name == "eth0" {
+					candidates = append(candidates, dev)
+				}
+			}
+		}
+	}
+	seen := map[string]bool{}
+	for _, dev := range candidates {
+		iface, err := net.InterfaceByName(dev)
+		if err != nil {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			ipnet, ok := a.(*net.IPNet)
+			if !ok || seen[ipnet.IP.String()] {
+				continue
+			}
+			seen[ipnet.IP.String()] = true
+			ones, _ := ipnet.Mask.Size()
+			entry := fmt.Sprintf("%s/%d", ipnet.IP.String(), ones)
+			if ipnet.IP.To4() != nil {
+				ipv4 = append(ipv4, entry)
+			} else if !ipnet.IP.IsLinkLocalUnicast() {
+				ipv6 = append(ipv6, entry)
+			}
+		}
+	}
+	return ipv4, ipv6
 }
 
 func readSysfsPorts() ([]rawPortRead, map[string]bool) {
@@ -46,7 +96,9 @@ func readSysfsPorts() ([]rawPortRead, map[string]bool) {
 		rxB, rxErr := strconv.ParseUint(readTrim(filepath.Join(base, "statistics/rx_bytes")), 10, 64)
 		txB, txErr := strconv.ParseUint(readTrim(filepath.Join(base, "statistics/tx_bytes")), 10, 64)
 		crc, crcErr := strconv.ParseUint(readTrim(filepath.Join(base, "statistics/rx_crc_errors")), 10, 64)
+		v4, v6 := portAddresses(name)
 		reads = append(reads, rawPortRead{
+			ipv4: v4, ipv6: v6,
 			name:     name,
 			state:    state,
 			speed:    speed,
@@ -169,6 +221,8 @@ func applyPortReads(a *Agent, reads []rawPortRead, present map[string]bool, now 
 			TxMbps:     txPtr,
 			CRCErrors:  rd.crc,
 			RatesValid: ratesValid,
+			IPv4:       rd.ipv4,
+			IPv6:       rd.ipv6,
 		})
 		histSamples = append(histSamples, portSampleInput{
 			ID:         rd.name,

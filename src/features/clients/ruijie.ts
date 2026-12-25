@@ -24,17 +24,18 @@ export interface RuijieStatus {
 // Downstream Ruijie terminals, collected by the agent from the gateway's
 // local eWeb API. They merge into the ordinary device list / topology as
 // regular terminals whose uplink is the Ruijie node; no special panel.
-export function useRuijieClients(): ClientDevice[] {
-  const [clients, setClients] = useState<ClientDevice[]>([]);
+export interface RuijieWAN { id: string; label: string; upBps: number; downBps: number }
+export function useRuijieStatus(): { clients: ClientDevice[]; wans: RuijieWAN[] } {
+  const [state, setState] = useState<{ clients: ClientDevice[]; wans: RuijieWAN[] }>({ clients: [], wans: [] });
   useEffect(() => {
     let alive = true;
     const load = () => {
       httpGet<RuijieStatus>("/api/v1/ruijie/status")
         .then((d) => {
           if (!alive) return;
-          setClients(d.ok ? ruijieToClients(d.terminals) : []);
+          setState(d.ok ? { clients: ruijieToClients(d.terminals), wans: d.wans ?? [] } : { clients: [], wans: [] });
         })
-        .catch(() => alive && setClients([]));
+        .catch(() => alive && setState({ clients: [], wans: [] }));
     };
     load();
     const t = setInterval(load, 5000);
@@ -43,7 +44,10 @@ export function useRuijieClients(): ClientDevice[] {
       clearInterval(t);
     };
   }, []);
-  return clients;
+  return state;
+}
+export function useRuijieClients(): ClientDevice[] {
+  return useRuijieStatus().clients;
 }
 
 export function ruijieToClients(terminals: RuijieTerminal[]): ClientDevice[] {

@@ -150,6 +150,8 @@ type PortTelemetry struct {
 	TxMbps     *float64 `json:"txMbps"`
 	CRCErrors  uint64   `json:"crcErrors"`
 	RatesValid bool     `json:"ratesValid"`
+	IPv4       []string `json:"ipv4,omitempty"`
+	IPv6       []string `json:"ipv6,omitempty"`
 }
 
 type DiskTelemetry struct {
@@ -302,6 +304,13 @@ type RadioTelemetry struct {
 	StrongNeighbors   int     `json:"strongNeighbors"`
 	StrongestDbm      int     `json:"strongestDbm"`
 	ClientsCount      int     `json:"clientsCount"`
+	Chip              string  `json:"chip,omitempty"`
+	Driver            string  `json:"driver,omitempty"`
+	Mode              string  `json:"mode,omitempty"`
+	Encryption        string  `json:"encryption,omitempty"`
+	Source            string  `json:"source,omitempty"`
+	RxMbps            float64 `json:"rxMbps,omitempty"`
+	TxMbps            float64 `json:"txMbps,omitempty"`
 }
 
 type APNodeTelemetry struct {

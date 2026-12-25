@@ -311,6 +311,13 @@ export function PortLinkTableSection({
                       {portPeerName(p) || tr("未接入")}
                     </span>
                   </div>
+                  {(p.ipv4?.length || p.ipv6?.length) ? (
+                    <div className="u5-mono truncate text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]" title={[...(p.ipv4 ?? []), ...(p.ipv6 ?? [])].join("  ")}>
+                      {[...(p.ipv4 ?? []), ...(p.ipv6 ?? [])].join("  ")}
+                    </div>
+                  ) : null}
+                  <div className="hidden">
+                  </div>
                 </td>
                 <td className="u5-mono">
                   {p.status === "up-2.5g" ? (

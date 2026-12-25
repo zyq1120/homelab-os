@@ -312,6 +312,8 @@ function RadioAirtimeTable({
                     <span>{tr("底噪 {0}", r.noiseFloorDbm ? `${r.noiseFloorDbm} dBm` : "—")}</span>
                     <span>{tr("峰值 {0}", r.maxRateMbps ? `${Math.round(r.maxRateMbps)} Mbps` : "—")}</span>
                     <span>{tr("邻居 {0} 个{1}", r.coChannelExternal, r.strongestDbm < 0 ? ` (${r.strongestDbm} dBm)` : "")}</span>
+                    {r.chip ? <span>{r.chip}{r.driver ? ` (${r.driver})` : ""}</span> : null}
+                    {r.source === "local" ? <span>↑{fmtCompactRate(r.txMbps ?? 0)} ↓{fmtCompactRate(r.rxMbps ?? 0)}</span> : null}
                   </div>
                 </details>
               );
@@ -358,7 +360,7 @@ function RadioAirtimeTable({
                       <td>
                         <div className="font-medium text-[var(--u5-ink)]">{r.ssid || r.iface}</div>
                         <div className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
-                          {tr("{0} / {1} 台终端", r.iface, r.clientsCount)}
+                          {tr("{0} / {1} 台终端", r.iface, r.clientsCount)}{r.chip ? ` · ${r.chip}` : ""}{r.driver ? ` (${r.driver})` : ""}{r.encryption ? ` · ${r.encryption}` : ""}
                         </div>
                       </td>
                       <td className="u5-mono whitespace-nowrap">{r.band}</td>

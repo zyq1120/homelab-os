@@ -446,6 +446,13 @@ export interface LiveRadioStat {
   strongNeighbors: number;
   strongestDbm: number;
   clientsCount: number;
+  chip?: string;
+  driver?: string;
+  mode?: string;
+  encryption?: string;
+  source?: string;
+  rxMbps?: number;
+  txMbps?: number;
 }
 
 export interface LiveRadioHistoryPoint {

@@ -62,6 +62,8 @@ export interface TopoEdge {
   rxMbps?: number;
   txMbps?: number;
   isWirelessMesh?: boolean;
+  label?: string;
+  dashed?: boolean;
 }
 
 export interface LivingBucketModel {
@@ -85,6 +87,7 @@ export interface BuildGraphInput {
   collapsed: Record<string, boolean>;
   narrow: boolean;
   orientation: "horizontal" | "vertical";
+  ruijieWans?: Array<{ id: string; label: string; upBps: number; downBps: number }>;
 }
 
 const PERSONAL_KINDS = new Set<DeviceKind>([

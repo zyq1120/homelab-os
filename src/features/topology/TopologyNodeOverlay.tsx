@@ -12,7 +12,7 @@ import {
 import type { NetworkSnapshot } from "../../types/network";
 import { IspCarrierLogo } from "../../components/IspCarrierLogo";
 import { HardwareGlyph as UnifiedHardwareGlyph } from "../../components/HardwareGlyph";
-import { rateLabel, type TopoNode } from "./topologyGraph";
+import { rateLabel, type TopoEdge, type TopoNode } from "./topologyGraph";
 
 function TopologyNodeGlyph({
   kind,
@@ -68,6 +68,7 @@ function TopologyNodeGlyph({
 
 export function TopologyNodeOverlay({
   nodes,
+  edges,
   ports,
   collapsed,
   forceExpandSsids,
@@ -81,6 +82,7 @@ export function TopologyNodeOverlay({
   onSelectClient,
 }: {
   nodes: TopoNode[];
+  edges?: TopoEdge[];
   ports: NetworkSnapshot["ports"];
   collapsed: Record<string, boolean>;
   forceExpandSsids: boolean;
@@ -95,6 +97,18 @@ export function TopologyNodeOverlay({
 }) {
   return (
     <>
+      {(edges ?? []).filter((e) => e.label).map((e) => (
+        <div
+          key={`label-${e.id}`}
+          style={{ left: (e.x1 + e.x2) / 2, top: (e.y1 + e.y2) / 2 }}
+          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-[var(--u5-hairline)] bg-[var(--u5-surface)] px-1.5 py-0.5 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-2)]"
+        >
+          {e.label}
+          {typeof e.rxMbps === "number" && typeof e.txMbps === "number"
+            ? ` ↑${rateLabel(e.txMbps, true)} ↓${rateLabel(e.rxMbps, true)}`
+            : ""}
+        </div>
+      ))}
       {nodes.map((node) => {
         const isSsidNode = node.kind === "ssid";
         const clickable = Boolean(node.clientId) || (isSsidNode && !forceExpandSsids);

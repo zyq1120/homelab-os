@@ -207,6 +207,8 @@ export interface LiveTelemetryPayload {
     txMbps: number;
     crcErrors: number;
     ratesValid?: boolean;
+    ipv4?: string[];
+    ipv6?: string[];
   }>;
   disks: Array<{
     id?: string;

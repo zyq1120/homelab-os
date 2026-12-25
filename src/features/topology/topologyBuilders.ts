@@ -297,6 +297,8 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
     rxMbps?: number,
     txMbps?: number,
     isWirelessMesh?: boolean,
+    label?: string,
+    dashed?: boolean,
   ) => {
     outEdges.push({
       id,
@@ -309,6 +311,8 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
       rxMbps,
       txMbps,
       ...(isWirelessMesh !== undefined ? { isWirelessMesh } : {}),
+      ...(label ? { label } : {}),
+      ...(dashed ? { dashed } : {}),
     });
   };
 
@@ -383,8 +387,42 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
     for (const { branch, center, bucketLayouts } of layout.apLayouts) {
       const apPos = pt(apDepth, center);
       const apNode = makeApNode(branch, apPos.x, apPos.y);
-      outNodes.push(apNode);
-      pushEdge(`e-gw-${branch.ap.id}`, gw, apNode, gwOut, isVertical ? 38 : 30, branch.rxMbps, branch.txMbps, branch.isMesh);
+      const rjWans = input.ruijieWans ?? [];
+      const isRuijie = rjWans.length > 0 && (branch.ap.id === "ruijie" || /锐捷|ruijie/i.test(branch.ap.name || ""));
+      if (isRuijie) {
+        // Dual-broadband downstream gateway: its own PPPoE line plus a
+        // second WAN into the R5C LAN (1:1 load balance), and the USB
+        // NIC collection link into its LAN. Port state comes from the
+        // known wiring; rates are the live eWeb dual-WAN counters.
+        apNode.subtitle = tr("双 WAN 负载均衡 1:1 · 网口 移动WAN/WAN1/LAN 已接");
+        const wanDirect = rjWans.find((w) => w.id === "wan");
+        const wanViaR5c = rjWans.find((w) => w.id === "wan1");
+        if (wanDirect) {
+          const isp2Pos = pt(isVertical ? 58 : 92, Math.max(70, center - (isVertical ? 0 : 190)));
+          const isp2: TopoNode = {
+            id: "isp-ruijie",
+            ...isp2Pos,
+            title: tr("宽带 2 · 移动WAN"),
+            kind: "isp",
+            rxMbps: wanDirect.downBps / 1e6,
+            txMbps: wanDirect.upBps / 1e6,
+            online: true,
+          };
+          outNodes.push(isp2);
+          pushEdge("e-isp2-ruijie", isp2, apNode, isVertical ? 34 : 30, isVertical ? 38 : 30,
+            wanDirect.downBps / 1e6, wanDirect.upBps / 1e6, false, tr("移动WAN 直连宽带"));
+        }
+        outNodes.push(apNode);
+        pushEdge(`e-gw-${branch.ap.id}`, gw, apNode, gwOut, isVertical ? 38 : 30,
+          wanViaR5c ? wanViaR5c.downBps / 1e6 : branch.rxMbps,
+          wanViaR5c ? wanViaR5c.upBps / 1e6 : branch.txMbps,
+          false, tr("WAN1 ↔ R5C LAN"));
+        pushEdge(`e-collect-${branch.ap.id}`, gw, apNode, gwOut + 18, isVertical ? 56 : 48,
+          undefined, undefined, false, tr("eth2 ↔ 锐捷 LAN 采集"), true);
+      } else {
+        outNodes.push(apNode);
+        pushEdge(`e-gw-${branch.ap.id}`, gw, apNode, gwOut, isVertical ? 38 : 30, branch.rxMbps, branch.txMbps, branch.isMesh);
+      }
       for (const sl of bucketLayouts) {
         const sp = pt(apSsidDepth, sl.center);
         const ssidNode = makeSsidNode(sp.x, sp.y, sl.group, branch.ap.online);

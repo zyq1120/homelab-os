@@ -25,7 +25,7 @@ import {
   type LivingBucketModel,
   type TopologyGroupBy,
 } from "../../features/topology/topologyTypes";
-import { useRuijieClients } from "../../features/clients/ruijie";
+import { useRuijieStatus, type RuijieWAN } from "../../features/clients/ruijie";
 
 export interface MobileTopologyTreeProps {
   snap: NetworkSnapshot;
@@ -42,6 +42,7 @@ export interface MobileTopologyTreeProps {
 }
 
 interface MobileApBranch {
+  ruijieWans?: RuijieWAN[];
   ap: ApRadioNode;
   clients: ClientDevice[];
   buckets: LivingBucketModel[];
@@ -237,7 +238,10 @@ function MobileApBranchCard({
   ]
     .filter(Boolean)
     .join(" / ");
-  const subtitle = branch.isMesh
+  const rjWans = branch.ruijieWans ?? [];
+  const subtitle = rjWans.length > 0
+    ? tr("双 WAN 负载均衡 1:1 · 网口 移动WAN/WAN1/LAN 已接")
+    : branch.isMesh
     ? meshMeta
       ? `Mesh ${meshMeta}`
       : branch.ap.backhaul || tr("无线 Mesh")
@@ -298,6 +302,17 @@ function MobileApBranchCard({
           </div>
         </div>
 
+        {rjWans.length > 0 && (
+          <div className="border-t border-[var(--u5-hairline)] px-3.5 py-2 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-2)]">
+            {rjWans.map((w) => (
+              <div key={w.id} className="u5-mono flex items-center justify-between py-0.5">
+                <span>{w.id === "wan" ? tr("宽带 2 · 移动WAN 直连") : tr("WAN1 ↔ 主路由 LAN")}</span>
+                <span>↑{rateLabel(w.upBps / 1e6, true)} ↓{rateLabel(w.downBps / 1e6, true)}</span>
+              </div>
+            ))}
+            <div className="py-0.5 text-[var(--u5-ink-3)]">{tr("eth2 ↔ 锐捷 LAN 采集链路")}</div>
+          </div>
+        )}
         {branch.buckets.length > 0 ? (
           <MobileBucketGrid
             buckets={branch.buckets}
@@ -329,7 +344,7 @@ export function MobileTopologyTree({
 }: MobileTopologyTreeProps) {
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
 
-  const ruijieClients = useRuijieClients();
+  const { clients: ruijieClients, wans: ruijieWans } = useRuijieStatus();
   const onlineClients = useMemo(
     () =>
       filterTopologyClients([...snap.clients, ...ruijieClients], {
@@ -374,14 +389,15 @@ export function MobileTopologyTree({
       }));
       const rates = measuredRates(clients);
       const isMesh = /mesh|无线/i.test(`${ap.model} ${ap.backhaul}`);
-      return { ap, clients, buckets, ...rates, isMesh };
+      const isRuijie = ap.id === "ruijie" || /锐捷|ruijie/i.test(ap.name || "");
+      return { ap, clients, buckets, ...rates, isMesh, ruijieWans: isRuijie ? ruijieWans : undefined };
     });
     return {
       wiredDirect: wired,
       apBranches: branches,
       directBuckets: buildBuckets(unassigned, groupBy),
     };
-  }, [onlineClients, groupBy, snap.apNodes]);
+  }, [onlineClients, groupBy, snap.apNodes, ruijieWans]);
 
   const forceExpand =
     Boolean(query.trim()) ||

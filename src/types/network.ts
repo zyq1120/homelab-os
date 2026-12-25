@@ -213,6 +213,8 @@ export interface EthernetPort {
   rxMbps?: number;
   txMbps?: number;
   crcErrors: number;
+  ipv4?: string[];
+  ipv6?: string[];
   linkFlaps: number;
   cableNote?: string;
 }
