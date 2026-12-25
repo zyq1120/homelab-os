@@ -32,6 +32,11 @@ type cnNode struct {
 }
 
 var cnNodes = []cnNode{
+	// Anhui Mobile (nearest to Suzhou, Anhui): no public Suzhou Mobile
+	// node exists in speedtest.cn/Ookla listings; these Anhui Mobile
+	// hosts are probe-gated like the rest and appear only when reachable.
+	{"cn:ah-mobile1", "淮南", "安徽移动 · 测速网", "http://speedtest1.ah.chinamobile.com:8080"},
+	{"cn:ah-mobile2", "安徽", "安徽移动 · 测速网", "http://speedtest2.ah.chinamobile.com:8080"},
 	{"cn:sz-telecom", "苏州", "江苏电信 · 测速网", "http://4gsuzhou1.speedtest.jsinfo.net:8080"},
 	{"cn:nj-mobile", "南京", "江苏移动 · 测速网", "https://speedtest.jsqiuying.com:8080"},
 	{"cn:nj-telecom", "南京", "江苏电信 · 测速网", "http://5gnanjing.speedtest.jsinfo.net:8080"},
