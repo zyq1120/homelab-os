@@ -83,7 +83,61 @@ interface StreamCallbacks {
   reloadHistory: () => Promise<void>;
 }
 
+
+// The test saturates the WAN link, so a remote console's SSE stream can
+// drop mid-test while the router-side job keeps running. On disconnect,
+// poll the job status and surface the real outcome instead of failing.
+async function recoverSpeedJob(
+  kind: "wan" | "proxy",
+  startedAtMs: number,
+  isCurrent: () => boolean,
+  cb: StreamCallbacks,
+  fallbackMsg: string,
+) {
+  cb.setRunState((prev) => ({ ...prev, running: true, phaseText: tr("与主路由的连接中断，正在确认测速结果…"), errorMsg: null }));
+  for (let i = 0; i < 40; i++) {
+    await new Promise((r) => setTimeout(r, 3000));
+    if (!isCurrent()) return;
+    try {
+      const res = await httpRaw(`/api/v1/speedtest/status?t=${Date.now()}`, { cache: "no-store", timeoutMs: 10_000 });
+      if (!res.ok) continue;
+      const job = (await res.json()) as {
+        running?: boolean; kind?: string; finishedAtMs?: number; error?: string;
+        downMbps?: number; upMbps?: number; latencyMs?: number; jitterMs?: number; target?: string;
+      };
+      if (job.kind !== kind) continue;
+      if (job.running) continue;
+      if (!job.finishedAtMs || job.finishedAtMs < startedAtMs - 5000) continue;
+      if (!isCurrent()) return;
+      cb.streamRef.current = null;
+      if (job.error) {
+        cb.setRunState((prev) => ({ ...prev, running: false, stage: "idle", phaseText: "", errorMsg: job.error! }));
+        return;
+      }
+      cb.setLive((prev) => ({
+        ...prev,
+        down: job.downMbps ?? prev.down,
+        up: job.upMbps ?? prev.up,
+        ping: job.latencyMs ?? prev.ping,
+        jitter: job.jitterMs ?? prev.jitter,
+      }));
+      cb.setRunState({
+        stage: "done", running: false, errorMsg: null,
+        phaseText: job.target ? tr("已完成 ({0})", job.target) : tr("已完成"),
+      });
+      void cb.reloadHistory();
+      return;
+    } catch {
+      // Link still saturated/unreachable; keep polling.
+    }
+  }
+  if (!isCurrent()) return;
+  cb.streamRef.current = null;
+  cb.setRunState((prev) => ({ ...prev, running: false, stage: "idle", phaseText: "", errorMsg: fallbackMsg }));
+}
+
 function openWanSpeedStream(cb: StreamCallbacks) {
+  const startedAtMs = Date.now();
   let handle: HttpEventSourceHandle | null = null;
   handle = httpEventSource<{
     phase: string;
@@ -139,13 +193,8 @@ function openWanSpeedStream(cb: StreamCallbacks) {
     },
     onError: (reason) => {
       if (cb.streamRef.current === handle) {
-        cb.streamRef.current = null;
-        cb.setRunState((prev) => ({
-          ...prev,
-          running: false,
-          stage: "idle",
-          errorMsg: reason === "timeout" ? tr("外网测速流超时，请重试") : tr("与主路由的实时测速连接中断"),
-        }));
+        void recoverSpeedJob("wan", startedAtMs, () => cb.streamRef.current === handle, cb,
+          reason === "timeout" ? tr("外网测速流超时，请重试") : tr("与主路由的实时测速连接中断，测速可能仍在后台完成，请稍后查看测速历史；远程访问时建议改用局域网地址打开控制台"));
       }
     },
   });
@@ -153,6 +202,7 @@ function openWanSpeedStream(cb: StreamCallbacks) {
 }
 
 function openProxySpeedStream(target: string, cb: StreamCallbacks) {
+  const startedAtMs = Date.now();
   let handle: HttpEventSourceHandle | null = null;
   handle = httpEventSource<{
     phase: string;
@@ -223,13 +273,8 @@ function openProxySpeedStream(target: string, cb: StreamCallbacks) {
     },
     onError: (reason) => {
       if (cb.streamRef.current === handle) {
-        cb.streamRef.current = null;
-        cb.setRunState((prev) => ({
-          ...prev,
-          running: false,
-          stage: "idle",
-          errorMsg: reason === "timeout" ? tr("代理测速流超时，请切换节点重试") : tr("代理测速流连接中断"),
-        }));
+        void recoverSpeedJob("proxy", startedAtMs, () => cb.streamRef.current === handle, cb,
+          reason === "timeout" ? tr("代理测速流超时，请切换节点重试") : tr("代理测速流连接中断，测速可能仍在后台完成，请稍后查看测速历史"));
       }
     },
   });

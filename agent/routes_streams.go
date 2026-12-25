@@ -39,6 +39,7 @@ type streamsRoutes struct{ a *Agent }
 
 func (h streamsRoutes) register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/speedtest/stream", h.handleSpeedtestStream)
+	mux.HandleFunc("/api/v1/speedtest/status", h.handleSpeedtestStatus)
 	mux.HandleFunc("/api/v1/proxy-speedtest/stream", h.handleProxySpeedtestStream)
 }
 
@@ -76,46 +77,84 @@ func (h streamsRoutes) handleSpeedtestStream(w http.ResponseWriter, r *http.Requ
 	}
 
 	sendSSE(map[string]any{"phase": "ping", "message": "正在连接" + a.siteConfig().SpeedNodeDisplayLabel() + "..."})
-	stopHB := make(chan struct{})
-	hbDone := make(chan struct{})
-	go func() {
-		defer recoverTask("speedtest_heartbeat")
-		defer close(hbDone)
-		ticker := time.NewTicker(4 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-stopHB:
-				return
-			case <-r.Context().Done():
-				return
-			case <-ticker.C:
-				sendSSE(map[string]any{"phase": "keepalive"})
-			}
-		}
-	}()
-	res, saved, err := (gatewayBridge{a}).runWAN(r.Context(), func(event wanEvent) {
-		payload := map[string]any{"phase": event.Phase, "ms": event.Ms, "mbps": event.Mbps}
-		if event.Message != "" {
-			payload["message"] = event.Message
-		}
-		sendSSE(payload)
-	})
-	close(stopHB)
-	<-hbDone
-	if err != nil {
-		log.Printf("streams: wan speedtest failed: %v", err)
-		msg := "外网测速未完成，请稍后重试"
-		if strings.Contains(err.Error(), "正在进行中") {
-			msg = "已有测速或探测正在进行中，请稍候"
-		}
-		sendSSE(map[string]any{"phase": "error", "error": msg})
-	} else {
-		sendSSE(map[string]any{"phase": "done", "result": res, "historySaved": saved})
+	// Run detached from the request: the test saturates the WAN link, so
+	// a remote console's SSE stream can drop mid-test. Disconnecting must
+	// not cancel the measurement; the frontend polls /speedtest/status
+	// to recover the outcome.
+	a.speedJobStart("wan")
+	events := make(chan map[string]any, 512)
+	type wanOutcome struct {
+		res   SpeedTestResult
+		saved bool
+		err   error
 	}
-	sseMu.Lock()
-	closed = true
-	sseMu.Unlock()
+	doneCh := make(chan wanOutcome, 1)
+	go func() {
+		defer recoverTask("wan_speedtest_job")
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+		defer cancel()
+		res, saved, err := (gatewayBridge{a}).runWAN(ctx, func(event wanEvent) {
+			payload := map[string]any{"phase": event.Phase, "ms": event.Ms, "mbps": event.Mbps}
+			if event.Message != "" {
+				payload["message"] = event.Message
+			}
+			select {
+			case events <- payload:
+			default:
+			}
+		})
+		if err != nil {
+			msg := "外网测速未完成，请稍后重试"
+			if strings.Contains(err.Error(), "正在进行中") {
+				msg = "已有测速或探测正在进行中，请稍候"
+			}
+			a.speedJobFinish("wan", msg, 0, 0, 0, 0, "")
+		} else {
+			a.speedJobFinish("wan", "", res.DownMbps, res.UpMbps, res.LatencyMs, res.JitterMs, res.Server)
+		}
+		doneCh <- wanOutcome{res, saved, err}
+	}()
+	ticker := time.NewTicker(4 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			log.Printf("streams: wan speedtest client disconnected; job continues in background")
+			sseMu.Lock()
+			closed = true
+			sseMu.Unlock()
+			return
+		case payload := <-events:
+			sendSSE(payload)
+		case <-ticker.C:
+			sendSSE(map[string]any{"phase": "keepalive"})
+		case out := <-doneCh:
+			// Drain any samples queued before completion.
+		drain:
+			for {
+				select {
+				case payload := <-events:
+					sendSSE(payload)
+				default:
+					break drain
+				}
+			}
+			if out.err != nil {
+				log.Printf("streams: wan speedtest failed: %v", out.err)
+				msg := "外网测速未完成，请稍后重试"
+				if strings.Contains(out.err.Error(), "正在进行中") {
+					msg = "已有测速或探测正在进行中，请稍候"
+				}
+				sendSSE(map[string]any{"phase": "error", "error": msg})
+			} else {
+				sendSSE(map[string]any{"phase": "done", "result": out.res, "historySaved": out.saved})
+			}
+			sseMu.Lock()
+			closed = true
+			sseMu.Unlock()
+			return
+		}
+	}
 }
 
 func parseProxySpeedtestParams(r *http.Request) (target string, streams int, sourcePref string) {
@@ -162,6 +201,12 @@ func (h streamsRoutes) handleProxySpeedtestStream(w http.ResponseWriter, r *http
 		_, _ = fmt.Fprintf(w, "data: %s\n\n", b)
 		flusher.Flush()
 	}
+	// Detached from the request like the WAN stream: a remote console's
+	// SSE can drop when the test saturates the link; the job must finish
+	// and save history regardless. Writes to a gone client fail silently.
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	a.speedJobStart("proxy")
 	// Heartbeat like the WAN stream: proxy latency/meta probing can take
 	// >25s on a slow node, and without keepalives the frontend idle
 	// timeout kills the test before throughput starts.
@@ -176,7 +221,7 @@ func (h streamsRoutes) handleProxySpeedtestStream(w http.ResponseWriter, r *http
 			select {
 			case <-stopHB:
 				return
-			case <-r.Context().Done():
+			case <-ctx.Done():
 				return
 			case <-ticker.C:
 				sendSSE(map[string]any{"phase": "keepalive"})
@@ -194,21 +239,23 @@ func (h streamsRoutes) handleProxySpeedtestStream(w http.ResponseWriter, r *http
 	select {
 	case a.ops.proxyTestSem <- struct{}{}:
 		defer func() { <-a.ops.proxyTestSem }()
-	case <-r.Context().Done():
+	case <-ctx.Done():
+		a.speedJobFinish("proxy", "代理测速排队超时，请稍后重试", 0, 0, 0, 0, target)
 		return
 	}
 
 	speedGroup := h.a.siteConfig().SpeedTest.ProxyGroup
 	var (
 		resolvedLeaf, speedTarget, prevSel, effGroup = h.resolveProxySpeedTarget(target, speedGroup)
-		meta                               proxyBenchMeta
-		downRes                            proxyDownResult
-		upRes                              proxyUpResult
+		meta                                         proxyBenchMeta
+		downRes                                      proxyDownResult
+		upRes                                        proxyUpResult
 	)
 	sendSSE(map[string]any{"phase": "ping", "node": target, "resolvedNode": resolvedLeaf})
 
-	latencyMs, aborted := h.measureProxyLatency(r.Context(), resolvedLeaf)
+	latencyMs, aborted := h.measureProxyLatency(ctx, resolvedLeaf)
 	if aborted {
+		a.speedJobFinish("proxy", "代理测速未完成，请稍后重试", 0, 0, 0, 0, target)
 		return
 	}
 	latencyOk := latencyMs > 0
@@ -220,6 +267,7 @@ func (h streamsRoutes) handleProxySpeedtestStream(w http.ResponseWriter, r *http
 			defer restore()
 			proxyURL, proxyErr := readNikkiMixedProxyURL()
 			if proxyErr != nil || proxyURL == nil {
+				a.speedJobFinish("proxy", "无法解析本地代理地址，已中止测速防止误走直连", 0, 0, 0, 0, target)
 				sendSSE(map[string]any{"phase": "error", "error": "无法解析本地代理地址，已中止测速防止误走直连"})
 				return
 			}
@@ -228,7 +276,7 @@ func (h streamsRoutes) handleProxySpeedtestStream(w http.ResponseWriter, r *http
 				Streams:    streams,
 				SourcePref: sourcePref,
 			}
-			runRes, runErr := (gatewayBridge{a}).runProxy(r.Context(), cfg, func(ev gw.ProxyEvent) {
+			runRes, runErr := (gatewayBridge{a}).runProxy(ctx, cfg, func(ev gw.ProxyEvent) {
 				switch ev.Phase {
 				case "meta":
 					if ev.Meta != nil && (ev.Meta.ExitIP != "" || ev.Meta.ExitColo != "") {
@@ -243,15 +291,13 @@ func (h streamsRoutes) handleProxySpeedtestStream(w http.ResponseWriter, r *http
 					sendSSE(map[string]any{"phase": "up", "ms": ev.Ms, "mbps": ev.Mbps})
 				}
 			})
-			if r.Context().Err() != nil {
-				return
-			}
 			if runErr != nil {
 				log.Printf("streams: proxy speedtest failed: %v", runErr)
 				msg := "代理测速未完成，请稍后重试"
 				if errors.Is(runErr, gw.ErrProxySpeedBusy) {
 					msg = gw.ErrProxySpeedBusy.Error()
 				}
+				a.speedJobFinish("proxy", msg, 0, 0, float64(latencyMs), 0, target)
 				sendSSE(map[string]any{"phase": "error", "error": msg})
 				return
 			}
@@ -260,6 +306,11 @@ func (h streamsRoutes) handleProxySpeedtestStream(w http.ResponseWriter, r *http
 	}
 
 	historySaved := h.saveProxySpeedHistory(target, resolvedLeaf, streams, latencyMs, downRes, upRes)
+	if downRes.ThroughputOK {
+		a.speedJobFinish("proxy", "", downRes.DownMbps, upRes.UpMbps, float64(latencyMs), 0, target)
+	} else {
+		a.speedJobFinish("proxy", "代理吞吐测速失败，请切换节点重试", downRes.DownMbps, upRes.UpMbps, float64(latencyMs), 0, target)
+	}
 	var upMbpsVal any
 	if upRes.UpOK {
 		upMbpsVal = upRes.UpMbps
