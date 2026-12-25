@@ -33,6 +33,16 @@ var wanServerCities = []string{
 // preferred cities (plus any mainland/HK/TW server), probes latency, and
 // returns them fastest-first. Unreachable servers are dropped.
 func ListWANServers(ctx context.Context) ([]WANServerOption, error) {
+	// Probe domestic nodes concurrently from the start, detached from the
+	// request context: fetching + probing speedtest.net servers can take
+	// longer than the frontend timeout, and a cancelled request must not
+	// kill the domestic probe and cache a list without them.
+	cnCh := make(chan []WANServerOption, 1)
+	go func() {
+		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+		defer cancel()
+		cnCh <- ListCNWANServers(cctx)
+	}()
 	// The default list is geo-located by egress IP (often Taiwan for this
 	// line), so also search preferred cities explicitly and merge.
 	keywords := []string{"", "Shanghai", "Suzhou", "Nanjing", "Hangzhou", "Beijing", "Guangzhou", "Shenzhen", "Hong Kong", "Taipei"}
@@ -60,7 +70,7 @@ func ListWANServers(ctx context.Context) ([]WANServerOption, error) {
 		servers = append(servers, f.servers...)
 	}
 	if len(servers) == 0 {
-		if cn := ListCNWANServers(ctx); len(cn) > 0 {
+		if cn := <-cnCh; len(cn) > 0 {
 			return cn, nil
 		}
 		return nil, firstErr
@@ -135,6 +145,6 @@ func ListWANServers(ctx context.Context) ([]WANServerOption, error) {
 		out = out[:24]
 	}
 	// Domestic carrier nodes first: they measure the mainland line directly.
-	cn := ListCNWANServers(ctx)
+	cn := <-cnCh
 	return append(cn, out...), nil
 }

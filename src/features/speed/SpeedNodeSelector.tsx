@@ -583,9 +583,11 @@ export function WanServerSelect({
   const selected = servers.find((s) => s.id === value);
   const title = selected ? `${selected.city} / ${selected.sponsor}` : tr("自动优选节点");
   const detail = selected
-    ? selected.distanceKm > 0
-      ? tr("延迟 {0} ms · {1} km", selected.latencyMs.toFixed(0), selected.distanceKm.toFixed(0))
-      : tr("延迟 {0} ms · 国内节点", selected.latencyMs.toFixed(0))
+    ? selected.latencyMs <= 0
+      ? tr("延迟未知 · 国内节点")
+      : selected.distanceKm > 0
+        ? tr("延迟 {0} ms · {1} km", selected.latencyMs.toFixed(0), selected.distanceKm.toFixed(0))
+        : tr("延迟 {0} ms · 国内节点", selected.latencyMs.toFixed(0))
     : loading
       ? tr("正在探测节点…")
       : tr("公网多流测速");
@@ -702,7 +704,7 @@ export function WanServerSelect({
                     </span>
                     {isSel && <Check size={14} className="shrink-0 text-[var(--u5-blue)]" />}
                     <span className="u5-mono shrink-0 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
-                      {s.latencyMs.toFixed(0)} ms
+                      {s.latencyMs > 0 ? `${s.latencyMs.toFixed(0)} ms` : tr("延迟未知")}
                     </span>
                   </button>
                 );

@@ -84,7 +84,8 @@ func cnPing(ctx context.Context, client *http.Client, base string) (time.Duratio
 }
 
 // ListCNWANServers probes the curated domestic nodes and returns the
-// reachable ones fastest-first.
+// reachable ones fastest-first. One successful hello out of several tries
+// is enough: a single dropped probe must not hide a working node.
 func ListCNWANServers(ctx context.Context) []WANServerOption {
 	client := cnHTTPClient(&TrafficMeter{})
 	results := make([]*WANServerOption, len(cnNodes))
@@ -93,18 +94,27 @@ func ListCNWANServers(ctx context.Context) []WANServerOption {
 		wg.Add(1)
 		go func(i int, node cnNode) {
 			defer wg.Done()
-			pctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+			pctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 			defer cancel()
 			// First hello pays DNS+TCP setup; report the warm minimum.
 			var lat time.Duration
-			for i := 0; i < 3; i++ {
+			for try := 0; try < 4; try++ {
 				l, err := cnPing(pctx, client, node.Base)
 				if err != nil {
-					return
+					if pctx.Err() != nil {
+						break
+					}
+					continue
 				}
 				if lat == 0 || l < lat {
 					lat = l
 				}
+				if try >= 1 {
+					break // two samples are plenty for a picker label
+				}
+			}
+			if lat == 0 {
+				return
 			}
 			results[i] = &WANServerOption{
 				ID: node.ID, City: node.City, Sponsor: node.Sponsor,

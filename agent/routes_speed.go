@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	gw "homelab-agent/internal/gateway"
@@ -260,7 +261,11 @@ func (h speedRoutes) handleWANServerList(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, map[string]any{"ok": true, "cached": true, "servers": wanServerCache.servers})
 		return
 	}
-	servers, err := gw.ListWANServers(r.Context())
+	// Detach from the request: probing can outlast the frontend timeout,
+	// and a cancelled request must not poison the cache with a partial list.
+	listCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 60*time.Second)
+	defer cancel()
+	servers, err := gw.ListWANServers(listCtx)
 	if err != nil || len(servers) == 0 {
 		if len(wanServerCache.servers) > 0 {
 			writeJSON(w, map[string]any{"ok": true, "cached": true, "stale": true, "servers": wanServerCache.servers})
@@ -270,6 +275,21 @@ func (h speedRoutes) handleWANServerList(w http.ResponseWriter, r *http.Request)
 		writeJSONStatus(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": "测速节点列表拉取失败，请稍后重试", "servers": []any{}})
 		return
 	}
+	// Cache fallback: keep previously reachable domestic nodes that this
+	// probe round missed, labelled latency-unknown (0), instead of making
+	// them vanish from the picker until the next refresh.
+	present := map[string]bool{}
+	for _, s := range servers {
+		present[s.ID] = true
+	}
+	var kept []gw.WANServerOption
+	for _, s := range wanServerCache.servers {
+		if strings.HasPrefix(s.ID, "cn:") && !present[s.ID] {
+			s.LatencyMs = 0
+			kept = append(kept, s)
+		}
+	}
+	servers = append(kept, servers...)
 	wanServerCache.at = time.Now()
 	wanServerCache.servers = servers
 	writeJSON(w, map[string]any{"ok": true, "cached": false, "servers": servers})
