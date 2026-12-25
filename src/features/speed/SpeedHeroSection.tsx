@@ -490,6 +490,8 @@ export function SpeedHeroSection({
   onSelectWanServer,
   onStart,
   onStop,
+  contractDownMbps,
+  contractUpMbps,
 }: {
   mode: SpeedMode;
   stage: TestStage;
@@ -516,6 +518,8 @@ export function SpeedHeroSection({
   onSelectWanServer?: (next: string) => void;
   onStart: () => void;
   onStop: () => void;
+  contractDownMbps?: number;
+  contractUpMbps?: number;
   onReset?: () => void;
 }) {
   const isIdle = !running && stage === "idle";
@@ -597,6 +601,12 @@ export function SpeedHeroSection({
                   <>
                     <span className="shrink-0">{tr("延迟 {0}", livePing != null ? `${livePing.toFixed(1)} ms` : "—")}</span>
                     {liveJitter != null && liveJitter > 0 && <span className="shrink-0">{tr("抖动 {0} ms", liveJitter.toFixed(1))}</span>}
+                    {mode === "wan" && contractDownMbps != null && contractDownMbps > 0 && liveDown != null && (
+                      <span className="shrink-0" title={tr("签约 {0}M", contractDownMbps)}>
+                        {tr("达成率")} ↓{Math.round((liveDown / contractDownMbps) * 100)}%
+                        {contractUpMbps != null && contractUpMbps > 0 && liveUp != null ? ` ↑${Math.round((liveUp / contractUpMbps) * 100)}%` : ""}
+                      </span>
+                    )}
                     {bufferbloatGrade && (
                       <span className="shrink-0">
                         {tr("缓冲膨胀")}{" "}<strong className={`font-semibold ${gradeTone(bufferbloatGrade)}`}>{bufferbloatGrade}</strong>

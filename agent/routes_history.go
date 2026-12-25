@@ -23,6 +23,51 @@ func (h historyRoutes) register(mux *http.ServeMux) {
 // Far above any single run; larger values can only be bad input.
 const maxSpeedTestBytes = 1 << 40
 
+// contractRates resolves the carrier plan rates for the achievement
+// percentage: site config wins, down defaults to 1000 Mbps, up falls
+// back to the SQM cake upload limit (0 = unknown, percentage hidden).
+func (a *Agent) contractRates() (downMbps, upMbps float64) {
+	var cfg struct{ ContractDownMbps, ContractUpMbps float64 }
+	if site := a.siteConfig(); site != nil {
+		cfg.ContractDownMbps = site.SpeedTest.ContractDownMbps
+		cfg.ContractUpMbps = site.SpeedTest.ContractUpMbps
+	}
+	downMbps = cfg.ContractDownMbps
+	if downMbps <= 0 {
+		downMbps = 1000
+	}
+	upMbps = cfg.ContractUpMbps
+	if upMbps <= 0 {
+		sqm := a.cache.sqmState
+		if sqm.UpKbps <= 0 {
+			sqm = readSQMConfig()
+		}
+		if sqm.UpKbps > 0 {
+			upMbps = float64(sqm.UpKbps) / 1000
+		}
+	}
+	return downMbps, upMbps
+}
+
+// decorateSpeedHistory fills achievement percentages on WAN records.
+func (a *Agent) decorateSpeedHistory(list []SpeedHistoryItem) []SpeedHistoryItem {
+	down, up := a.contractRates()
+	for i := range list {
+		if list[i].Type != "wan" {
+			continue
+		}
+		if down > 0 && list[i].DownMbps > 0 {
+			pct := round1(list[i].DownMbps / down * 100)
+			list[i].DownPct = &pct
+		}
+		if up > 0 && list[i].UpMbps != nil && *list[i].UpMbps > 0 {
+			pct := round1(*list[i].UpMbps / up * 100)
+			list[i].UpPct = &pct
+		}
+	}
+	return list
+}
+
 func (h historyRoutes) handleSpeedHistory(w http.ResponseWriter, r *http.Request) {
 	a := h.a
 	switch r.Method {
@@ -35,7 +80,8 @@ func (h historyRoutes) handleSpeedHistory(w http.ResponseWriter, r *http.Request
 			writeAPIError(w, http.StatusInternalServerError, httpx.CodeInternalError, "读取测速历史失败")
 			return
 		}
-		writeJSON(w, map[string]any{"ok": true, "items": list})
+		down, up := a.contractRates()
+		writeJSON(w, map[string]any{"ok": true, "items": a.decorateSpeedHistory(list), "contractDownMbps": down, "contractUpMbps": up})
 	case http.MethodPost:
 		var item SpeedHistoryItem
 		if err := decodeJSONBody(w, r, &item, 16*1024); err != nil {
@@ -78,7 +124,7 @@ func (h historyRoutes) handleSpeedHistory(w http.ResponseWriter, r *http.Request
 			writeAPIError(w, http.StatusInternalServerError, httpx.CodeInternalError, "保存测速历史失败")
 			return
 		}
-		writeJSON(w, map[string]any{"ok": true, "items": list})
+		writeJSON(w, map[string]any{"ok": true, "items": a.decorateSpeedHistory(list)})
 	case http.MethodDelete:
 		host := strings.ToLower(r.Host)
 		if idx := strings.IndexByte(host, ':'); idx != -1 {

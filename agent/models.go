@@ -45,6 +45,10 @@ type SpeedHistoryItem struct {
 	TsMs        int64        `json:"tsMs,omitempty"`
 	DownMbps    float64      `json:"downMbps"`
 	UpMbps      *float64     `json:"upMbps"`
+	// Achievement vs the carrier contract rate, computed at read time
+	// for WAN records only; absent when no contract rate is known.
+	DownPct *float64 `json:"downPct,omitempty"`
+	UpPct   *float64 `json:"upPct,omitempty"`
 	DownBytes   int64        `json:"downBytes,omitempty"` // data used by the test; 0 on records made before it was counted
 	UpBytes     int64        `json:"upBytes,omitempty"`
 	LatencyMs   float64      `json:"latencyMs"`

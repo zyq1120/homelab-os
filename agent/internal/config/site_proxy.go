@@ -15,6 +15,11 @@ type SpeedTestConfig struct {
 	// ProxyGroup is a mihomo Selector reserved for speed tests. It is switched for the
 	// test and restored afterwards. Without it only latency is measured.
 	ProxyGroup string `json:"proxyGroup,omitempty"`
+	// ContractDownMbps / ContractUpMbps are the carrier plan rates used
+	// for the achievement percentage on WAN results. Zero means default:
+	// 1000 Mbps down, and the SQM cake upload limit up (when configured).
+	ContractDownMbps float64 `json:"contractDownMbps,omitempty"`
+	ContractUpMbps   float64 `json:"contractUpMbps,omitempty"`
 }
 
 // ProxyViewConfig describes how the console presents this site's proxy groups.

@@ -187,9 +187,11 @@ export function SpeedHistorySection({
                       <div className="u5-mono flex shrink-0 items-center gap-2.5 text-[length:var(--u5-fs-base)] font-medium">
                         <span className="text-[var(--rate-up)]">
                           ↑ {item.upMbps != null ? `${item.upMbps.toFixed(item.upMbps >= 100 ? 0 : 1)} M` : "—"}
+                          {item.upPct != null && <span className="text-[length:var(--u5-fs-xs)] opacity-75"> {Math.round(item.upPct)}%</span>}
                         </span>
                         <span className="text-[var(--rate-down)]">
                           ↓ {item.downMbps.toFixed(item.downMbps >= 100 ? 0 : 1)} M
+                          {item.downPct != null && <span className="text-[length:var(--u5-fs-xs)] opacity-75"> {Math.round(item.downPct)}%</span>}
                         </span>
                       </div>
                       {deleteControl}
@@ -261,9 +263,11 @@ export function SpeedHistorySection({
                           </td>
                           <td className="u5-mono whitespace-nowrap text-right font-medium text-[var(--rate-up)]">
                             {item.upMbps != null ? `↑ ${item.upMbps.toFixed(1)} Mbps` : "—"}
+                            {item.upPct != null && <span className="text-[length:var(--u5-fs-xs)] opacity-75"> {Math.round(item.upPct)}%</span>}
                           </td>
                           <td className="u5-mono whitespace-nowrap text-right font-semibold text-[var(--rate-down)]">
                             ↓ {item.downMbps.toFixed(1)} Mbps
+                            {item.downPct != null && <span className="text-[length:var(--u5-fs-xs)] opacity-75"> {Math.round(item.downPct)}%</span>}
                           </td>
                           <td className="u5-mono whitespace-nowrap text-right text-[var(--u5-ink-2)]">
                             {item.latencyMs.toFixed(1)} ms

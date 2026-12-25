@@ -24,27 +24,37 @@ import (
 // these are the public carrier nodes published by speedtest.cn, speaking
 // the Ookla HTTP protocol: GET /hello, GET /download?size=N, POST /upload.
 // Reachability is probed live; unreachable nodes are dropped from the list.
+//
+// The Apple node speaks the networkQuality protocol instead:
+// GET /api/v1/gm/small (1 byte), GET /api/v1/gm/large (4GiB object),
+// POST /api/v1/gm/slurp (raw body, JSON stats reply). From a mainland
+// line mensura.cdn-apple.com resolves via Kingsoft Cloud CDN
+// (ksyuncdn.com) to domestic addresses and the large object is a CDN
+// cache HIT, so it measures the mainland path to Apple's CDN even
+// though the config's test_endpoint names an overseas edge.
 type cnNode struct {
 	ID      string
 	City    string
 	Sponsor string
 	Base    string
+	Apple   bool
 }
 
 var cnNodes = []cnNode{
+	{ID: "cn:apple-cdn", City: "国内", Sponsor: "Apple 国内 CDN", Base: "https://mensura.cdn-apple.com", Apple: true},
 	// Anhui Mobile (nearest to Suzhou, Anhui): no public Suzhou Mobile
 	// node exists in speedtest.cn/Ookla listings; these Anhui Mobile
 	// hosts are probe-gated like the rest and appear only when reachable.
-	{"cn:ah-mobile1", "淮南", "安徽移动 · 测速网", "http://speedtest1.ah.chinamobile.com:8080"},
-	{"cn:ah-mobile2", "安徽", "安徽移动 · 测速网", "http://speedtest2.ah.chinamobile.com:8080"},
-	{"cn:sz-telecom", "苏州", "江苏电信 · 测速网", "http://4gsuzhou1.speedtest.jsinfo.net:8080"},
-	{"cn:nj-mobile", "南京", "江苏移动 · 测速网", "https://speedtest.jsqiuying.com:8080"},
-	{"cn:nj-telecom", "南京", "江苏电信 · 测速网", "http://5gnanjing.speedtest.jsinfo.net:8080"},
-	{"cn:sh-telecom", "上海", "上海电信 · 测速网", "http://speedtest1.online.sh.cn:8080"},
-	{"cn:sh-unicom", "上海", "上海联通 · 测速网", "http://5g.shunicomtest.com:8080"},
-	{"cn:hz-mobile", "杭州", "浙江移动 · 测速网", "http://speedtest.139play.com:8080"},
-	{"cn:hz-telecom", "杭州", "浙江电信 · 测速网", "http://cesu-hz.zjtelecom.com.cn:8080"},
-	{"cn:bj-unicom", "北京", "北京联通 · 测速网", "http://beijing.unicomtest.com:8080"},
+	{ID: "cn:ah-mobile1", City: "淮南", Sponsor: "安徽移动 · 测速网", Base: "http://speedtest1.ah.chinamobile.com:8080"},
+	{ID: "cn:ah-mobile2", City: "安徽", Sponsor: "安徽移动 · 测速网", Base: "http://speedtest2.ah.chinamobile.com:8080"},
+	{ID: "cn:sz-telecom", City: "苏州", Sponsor: "江苏电信 · 测速网", Base: "http://4gsuzhou1.speedtest.jsinfo.net:8080"},
+	{ID: "cn:nj-mobile", City: "南京", Sponsor: "江苏移动 · 测速网", Base: "https://speedtest.jsqiuying.com:8080"},
+	{ID: "cn:nj-telecom", City: "南京", Sponsor: "江苏电信 · 测速网", Base: "http://5gnanjing.speedtest.jsinfo.net:8080"},
+	{ID: "cn:sh-telecom", City: "上海", Sponsor: "上海电信 · 测速网", Base: "http://speedtest1.online.sh.cn:8080"},
+	{ID: "cn:sh-unicom", City: "上海", Sponsor: "上海联通 · 测速网", Base: "http://5g.shunicomtest.com:8080"},
+	{ID: "cn:hz-mobile", City: "杭州", Sponsor: "浙江移动 · 测速网", Base: "http://speedtest.139play.com:8080"},
+	{ID: "cn:hz-telecom", City: "杭州", Sponsor: "浙江电信 · 测速网", Base: "http://cesu-hz.zjtelecom.com.cn:8080"},
+	{ID: "cn:bj-unicom", City: "北京", Sponsor: "北京联通 · 测速网", Base: "http://beijing.unicomtest.com:8080"},
 }
 
 func cnNodeByID(id string) (cnNode, bool) {
@@ -65,8 +75,29 @@ func cnHTTPClient(meter *TrafficMeter) *http.Client {
 	return &http.Client{Transport: tr}
 }
 
-func cnPing(ctx context.Context, client *http.Client, base string) (time.Duration, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/hello", nil)
+func (n cnNode) pingURL() string {
+	if n.Apple {
+		return n.Base + "/api/v1/gm/small"
+	}
+	return n.Base + "/hello"
+}
+
+func (n cnNode) downloadURL() string {
+	if n.Apple {
+		return n.Base + "/api/v1/gm/large"
+	}
+	return n.Base + "/download?size=100000000"
+}
+
+func (n cnNode) uploadURL() string {
+	if n.Apple {
+		return n.Base + "/api/v1/gm/slurp"
+	}
+	return n.Base + "/upload"
+}
+
+func cnPing(ctx context.Context, client *http.Client, node cnNode) (time.Duration, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, node.pingURL(), nil)
 	if err != nil {
 		return 0, err
 	}
@@ -77,8 +108,8 @@ func cnPing(ctx context.Context, client *http.Client, base string) (time.Duratio
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
-	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(string(body), "hello") {
-		return 0, errors.New("unexpected hello response")
+	if resp.StatusCode != http.StatusOK || (!node.Apple && !strings.HasPrefix(string(body), "hello")) {
+		return 0, errors.New("unexpected ping response")
 	}
 	return time.Since(start), nil
 }
@@ -99,7 +130,7 @@ func ListCNWANServers(ctx context.Context) []WANServerOption {
 			// First hello pays DNS+TCP setup; report the warm minimum.
 			var lat time.Duration
 			for try := 0; try < 4; try++ {
-				l, err := cnPing(pctx, client, node.Base)
+				l, err := cnPing(pctx, client, node)
 				if err != nil {
 					if pctx.Err() != nil {
 						break
@@ -141,7 +172,7 @@ func TestCNWANServer(output *json.Encoder, node cnNode, meter *TrafficMeter) err
 	defer cancel()
 	var latencies []float64
 	for i := 0; i < 4; i++ {
-		lat, err := cnPing(ctx, client, node.Base)
+		lat, err := cnPing(ctx, client, node)
 		if err != nil {
 			return err
 		}
@@ -166,7 +197,7 @@ func TestCNWANServer(output *json.Encoder, node cnNode, meter *TrafficMeter) err
 	})
 
 	down, err := cnTransfer(ctx, client, output, "down", 8*time.Second, 6, func(ctx context.Context, counter *atomic.Int64) error {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, node.Base+"/download?size=100000000", nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, node.downloadURL(), nil)
 		if err != nil {
 			return err
 		}
@@ -197,7 +228,7 @@ func TestCNWANServer(output *json.Encoder, node cnNode, meter *TrafficMeter) err
 	}
 	up, err := cnTransfer(ctx, client, output, "up", 6*time.Second, 4, func(ctx context.Context, counter *atomic.Int64) error {
 		body := &cnUploadBody{ctx: ctx, counter: counter, chunk: make([]byte, 64*1024)}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, node.Base+"/upload", body)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, node.uploadURL(), body)
 		if err != nil {
 			return err
 		}
@@ -279,10 +310,14 @@ loop:
 		}
 	}
 	ticker.Stop()
+	// Snapshot bytes and time at the deadline: upload servers (Apple
+	// slurp especially) can take seconds to answer after the body ends,
+	// and that response wait must not dilute the measured rate.
+	total := counter.Load()
+	endAt := time.Now()
 	wg.Wait()
 	close(errs)
-	record(time.Now(), counter.Load(), true)
-	total := counter.Load()
+	record(endAt, total, true)
 	if total <= 0 {
 		for err := range errs {
 			if err != nil {
@@ -291,10 +326,10 @@ loop:
 		}
 		return 0, errors.New("no bytes transferred")
 	}
-	elapsed := time.Since(start).Seconds()
+	elapsed := endAt.Sub(start).Seconds()
 	bytes := total
 	if !warmAt.IsZero() && total > warmBytes {
-		elapsed = time.Since(warmAt).Seconds()
+		elapsed = endAt.Sub(warmAt).Seconds()
 		bytes = total - warmBytes
 	}
 	if elapsed <= 0 {

@@ -405,6 +405,9 @@ export interface LiveSpeedHistoryItem {
   tsMs?: number;
   downMbps: number;
   upMbps: number | null;
+  /** Achievement vs contract rate (WAN only), computed by the agent. */
+  downPct?: number | null;
+  upPct?: number | null;
   /** Data the test itself used; absent on older records. */
   downBytes?: number;
   upBytes?: number;
@@ -643,6 +646,8 @@ export async function saveFloorplanPins(pins: FloorplanPinsPayload): Promise<boo
 export interface SpeedHistoryResponse {
   ok: boolean;
   items?: LiveSpeedHistoryItem[];
+  contractDownMbps?: number;
+  contractUpMbps?: number;
   error?: string;
 }
 
@@ -651,7 +656,7 @@ export async function fetchSpeedHistory(): Promise<SpeedHistoryResponse> {
     const res = await httpRaw("/api/v1/speed-history", { cache: "no-store" });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
     const data = expectObject(await res.json(), tr("测速历史"));
-    return { ok: true, items: Array.isArray(data.items) ? (data.items as LiveSpeedHistoryItem[]) : [] };
+    return { ok: true, items: Array.isArray(data.items) ? (data.items as LiveSpeedHistoryItem[]) : [], contractDownMbps: typeof data.contractDownMbps === "number" ? data.contractDownMbps : undefined, contractUpMbps: typeof data.contractUpMbps === "number" ? data.contractUpMbps : undefined };
   } catch (e) {
     warnNonAbort("fetchSpeedHistory", e);
     return { ok: false, error: e instanceof Error ? e.message : tr("网络请求失败") };
@@ -668,7 +673,7 @@ export async function addSpeedHistory(
     });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
     const data = expectObject(await res.json(), tr("保存测速历史"));
-    return { ok: true, items: Array.isArray(data.items) ? (data.items as LiveSpeedHistoryItem[]) : [] };
+    return { ok: true, items: Array.isArray(data.items) ? (data.items as LiveSpeedHistoryItem[]) : [], contractDownMbps: typeof data.contractDownMbps === "number" ? data.contractDownMbps : undefined, contractUpMbps: typeof data.contractUpMbps === "number" ? data.contractUpMbps : undefined };
   } catch (e) {
     warnNonAbort("addSpeedHistory", e);
     return { ok: false, error: e instanceof Error ? e.message : tr("保存失败") };
@@ -686,7 +691,7 @@ export async function deleteSpeedHistory(id?: string, clearAll = false): Promise
     const res = await httpRaw(url, { method: "DELETE" });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
     const data = expectObject(await res.json(), tr("删除测速历史"));
-    return { ok: true, items: Array.isArray(data.items) ? (data.items as LiveSpeedHistoryItem[]) : [] };
+    return { ok: true, items: Array.isArray(data.items) ? (data.items as LiveSpeedHistoryItem[]) : [], contractDownMbps: typeof data.contractDownMbps === "number" ? data.contractDownMbps : undefined, contractUpMbps: typeof data.contractUpMbps === "number" ? data.contractUpMbps : undefined };
   } catch (e) {
     warnNonAbort("deleteSpeedHistory", e);
     return { ok: false, error: e instanceof Error ? e.message : tr("删除失败") };

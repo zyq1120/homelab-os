@@ -63,6 +63,6 @@
     "homeassistant": {"role": "智能家居", "webUrl": "http://192.168.1.1:8123"}
   },
   "autopilot": {"hosts": [], "lanes": []},
-  "speedTest": {"proxyGroup": "PROXY"},
+  "speedTest": {"proxyGroup": "PROXY", "contractDownMbps": 1000, "contractUpMbps": 42},
   "proxyView": {}
 }

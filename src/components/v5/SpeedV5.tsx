@@ -201,6 +201,8 @@ export function SpeedV5({ snap, mode, modePicker, onRunningChange }: SpeedV5Prop
           wanServersLoading={runner.wanServersLoading}
           selectedWanServerId={runner.selectedWanServerId}
           onSelectWanServer={runner.setSelectedWanServerId}
+          contractDownMbps={runner.contractDownMbps}
+          contractUpMbps={runner.contractUpMbps}
           onStart={runner.startTest}
           onStop={() => runner.stopTest(false)}
           onReset={runner.resetMeasurements}
