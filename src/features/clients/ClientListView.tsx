@@ -11,6 +11,7 @@ import { deviceControlState, type ControlStatus } from "../../components/control
 import { wifiSignalTextClass } from "../../lib/signalTone";
 import { CapsuleSeg, InlineSparkline, MobileGlassHeader, OutlineSeg, SignalBars, fmtCompactRate, fmtGb } from "../../components/v5/UniFiPrimitives";
 import type { ClientsSubTab } from "../../components/v5/ClientsV5";
+import { RuijiePanel } from "./RuijiePanel";
 
 interface ClientListViewProps {
   snap: NetworkSnapshot;
@@ -394,6 +395,7 @@ export function ClientListView({
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-4 py-4 lg:gap-6 lg:px-8 lg:py-6">
+      <RuijiePanel />
       <div className="flex flex-col gap-3 md:hidden">
         <MobileGlassHeader
           title={tr("网络终端")}

@@ -85,6 +85,7 @@ type SiteConfig struct {
 	Containers      map[string]ContainerInfo `json:"containers,omitempty"`
 	Autopilot       AutopilotConfig          `json:"autopilot,omitempty"`
 	SpeedTest       SpeedTestConfig          `json:"speedTest,omitempty"`
+	Ruijie          RuijieConfig             `json:"ruijie,omitempty"`
 	ProxyView       ProxyViewConfig          `json:"proxyView,omitempty"`
 
 	// Fail-closed corruption markers populated when site.json exists on disk

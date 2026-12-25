@@ -22,6 +22,14 @@ type SpeedTestConfig struct {
 	ContractUpMbps   float64 `json:"contractUpMbps,omitempty"`
 }
 
+// RuijieConfig points at a downstream Ruijie gateway's local eWeb API.
+// The admin password is read from PasswordFile (mode 600) at runtime and
+// never stored in site.json or the repository.
+type RuijieConfig struct {
+	BaseURL      string `json:"baseUrl,omitempty"`      // e.g. http://192.168.110.1
+	PasswordFile string `json:"passwordFile,omitempty"` // default <dataDir>/ruijie.pass
+}
+
 // ProxyViewConfig describes how the console presents this site's proxy groups.
 // Group names are compared without a leading emoji and without case.
 type ProxyViewConfig struct {
