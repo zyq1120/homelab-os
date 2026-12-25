@@ -150,11 +150,46 @@ func (h streamsRoutes) handleProxySpeedtestStream(w http.ResponseWriter, r *http
 		return
 	}
 	setSSEHeaders(w)
+	var sseMu sync.Mutex
+	closed := false
 	sendSSE := func(payload map[string]any) {
+		sseMu.Lock()
+		defer sseMu.Unlock()
+		if closed {
+			return
+		}
 		b, _ := json.Marshal(payload)
 		_, _ = fmt.Fprintf(w, "data: %s\n\n", b)
 		flusher.Flush()
 	}
+	// Heartbeat like the WAN stream: proxy latency/meta probing can take
+	// >25s on a slow node, and without keepalives the frontend idle
+	// timeout kills the test before throughput starts.
+	stopHB := make(chan struct{})
+	hbDone := make(chan struct{})
+	go func() {
+		defer recoverTask("proxy_speedtest_heartbeat")
+		defer close(hbDone)
+		ticker := time.NewTicker(4 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stopHB:
+				return
+			case <-r.Context().Done():
+				return
+			case <-ticker.C:
+				sendSSE(map[string]any{"phase": "keepalive"})
+			}
+		}
+	}()
+	defer func() {
+		close(stopHB)
+		<-hbDone
+		sseMu.Lock()
+		closed = true
+		sseMu.Unlock()
+	}()
 
 	select {
 	case a.ops.proxyTestSem <- struct{}{}:

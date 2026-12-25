@@ -93,7 +93,7 @@ function openWanSpeedStream(cb: StreamCallbacks) {
     error?: string;
     result?: { downMbps: number; upMbps: number; latencyMs: number; jitterMs: number; server?: string };
   }>(`/api/v1/speedtest/stream?t=${Date.now()}`, {
-    idleTimeoutMs: 30_000,
+    idleTimeoutMs: 60_000,
     onMessage: (msg) => {
       if (cb.streamRef.current !== handle) return;
       if (msg.phase === "keepalive") return;
@@ -168,7 +168,7 @@ function openProxySpeedStream(target: string, cb: StreamCallbacks) {
     error?: string;
     result?: { downMbps: number; upMbps: number; latencyMs: number; jitterMs?: number };
   }>(`/api/v1/proxy-speedtest/stream?node=${encodeURIComponent(target)}&streams=6&source=cloudflare&t=${Date.now()}`, {
-    idleTimeoutMs: 25_000,
+    idleTimeoutMs: 60_000,
     onMessage: (msg) => {
       if (cb.streamRef.current !== handle) return;
       if (msg.phase === "keepalive") return;
