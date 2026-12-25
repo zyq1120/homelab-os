@@ -6,7 +6,7 @@ import {
 } from "../../components/v5/KubaiIcons";
 import type { SpeedSample } from "../../engine/liveAdapter";
 import { measuredPeak } from "./speedCurve";
-import { ProxyNodeTreeSelect, type ProxyNodeTreeGroup } from "./SpeedNodeSelector";
+import { ProxyNodeTreeSelect, WanServerSelect, type ProxyNodeTreeGroup, type WanServerChoice } from "./SpeedNodeSelector";
 import { type SpeedMode, type TestStage } from "./useSpeedTestRunner";
 
 function fmtSpeedDigits(mbps: number | null | undefined): string {
@@ -484,6 +484,10 @@ export function SpeedHeroSection({
   proxyNodeTree,
   selectedProxyNode,
   onSelectProxyNode,
+  wanServers,
+  wanServersLoading,
+  selectedWanServerId,
+  onSelectWanServer,
   onStart,
   onStop,
 }: {
@@ -506,6 +510,10 @@ export function SpeedHeroSection({
   proxyNodeTree: ProxyNodeTreeGroup[];
   selectedProxyNode: string;
   onSelectProxyNode: (next: string) => void;
+  wanServers?: WanServerChoice[];
+  wanServersLoading?: boolean;
+  selectedWanServerId?: string;
+  onSelectWanServer?: (next: string) => void;
   onStart: () => void;
   onStop: () => void;
   onReset?: () => void;
@@ -694,7 +702,18 @@ export function SpeedHeroSection({
         <div aria-hidden="true" className="hidden h-7 w-px bg-[var(--u5-border)] sm:block" />
 
         <div className="flex min-h-12 min-w-0 items-center gap-3">
-          {mode === "proxy" && proxyNodeTree.length > 0 ? (
+          {mode === "wan" && onSelectWanServer ? (
+            <WanServerSelect
+              servers={wanServers ?? []}
+              loading={wanServersLoading}
+              value={selectedWanServerId ?? ""}
+              onChange={onSelectWanServer}
+              disabled={running}
+              icon={<Server size={17} variant="outline" />}
+              centeredPopover
+              popoverAnchorRef={targetBarRef}
+            />
+          ) : mode === "proxy" && proxyNodeTree.length > 0 ? (
             <ProxyNodeTreeSelect
               compact={compact}
               tree={proxyNodeTree}

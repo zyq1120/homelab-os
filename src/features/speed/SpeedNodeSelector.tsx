@@ -549,3 +549,166 @@ export function ProxyNodeTreeSelect({
     </div>
   );
 }
+
+export interface WanServerChoice {
+  id: string;
+  city: string;
+  sponsor: string;
+  country: string;
+  latencyMs: number;
+  distanceKm: number;
+}
+
+/** WAN speedtest server picker: auto (nearest) plus probed servers. */
+export function WanServerSelect({
+  servers,
+  loading,
+  value,
+  onChange,
+  disabled,
+  icon,
+  centeredPopover,
+}: {
+  servers: WanServerChoice[];
+  loading?: boolean;
+  value: string;
+  onChange: (next: string) => void;
+  disabled?: boolean;
+  icon?: React.ReactNode;
+  centeredPopover?: boolean;
+  popoverAnchorRef?: React.RefObject<HTMLElement | null>;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const selected = servers.find((s) => s.id === value);
+  const title = selected ? `${selected.city} / ${selected.sponsor}` : tr("自动优选节点");
+  const detail = selected
+    ? tr("延迟 {0} ms · {1} km", selected.latencyMs.toFixed(0), selected.distanceKm.toFixed(0))
+    : loading
+      ? tr("正在探测节点…")
+      : tr("公网多流测速");
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const pick = (next: string) => {
+    onChange(next);
+    setOpen(false);
+  };
+
+  return (
+    <div ref={rootRef} className={centeredPopover ? "w-full" : "relative w-full"}>
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label={tr("选择外网测速节点，当前 {0}", title)}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="group flex min-h-12 w-full min-w-0 items-center gap-3 rounded-[var(--u5-r-ctrl)] text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--u5-blue)]/40 disabled:opacity-50 sm:w-fit sm:max-w-full"
+      >
+        {icon && (
+          <span
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border bg-[var(--u5-surface)] text-[var(--u5-ink-2)] transition ${
+              open
+                ? "border-[var(--u5-blue)] shadow-[0_0_0_3px_var(--u5-blue-soft)]"
+                : "border-[var(--u5-border)] group-hover:border-[var(--u5-blue)]/55"
+            }`}
+          >
+            {icon}
+          </span>
+        )}
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-center gap-1 text-[length:var(--u5-fs-md)] font-medium">
+            <span
+              className={`truncate transition-colors ${
+                open ? "text-[var(--u5-blue)]" : "text-[var(--u5-ink)] group-hover:text-[var(--u5-blue)]"
+              }`}
+            >
+              {title}
+            </span>
+            <ChevronsUpDown
+              size={13}
+              className={`shrink-0 transition-colors ${
+                open ? "text-[var(--u5-blue)]" : "text-[var(--u5-ink-3)] group-hover:text-[var(--u5-blue)]"
+              }`}
+            />
+          </span>
+          <span className="u5-mono mt-0.5 block truncate text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
+            {detail}
+          </span>
+        </span>
+      </button>
+
+      {open && (
+        <div
+          role="group"
+          aria-label={tr("外网测速节点")}
+          className={`${
+            centeredPopover
+              ? "absolute inset-x-0 z-50 sm:left-1/2 sm:right-auto sm:w-[356px] sm:-translate-x-1/2"
+              : "absolute inset-x-0 z-50 min-w-[min(300px,calc(100vw-32px))]"
+          } bottom-full mb-2.5 flex max-h-[408px] flex-col overflow-hidden rounded-[var(--u5-r-panel)] border border-[var(--u5-hairline)] bg-[var(--u5-surface)] shadow-[var(--u5-shadow-modal)]`}
+        >
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
+            <button
+              type="button"
+              aria-pressed={value === ""}
+              onClick={() => pick("")}
+              className={`flex h-10 w-full items-center gap-2 rounded-[var(--u5-r-sm)] px-2.5 text-left text-[length:var(--u5-fs-base)] transition ${
+                value === "" ? "bg-[var(--u5-blue-soft)]" : "hover:bg-[var(--u5-hover)]"
+              }`}
+            >
+              <span className={`min-w-0 flex-1 truncate font-medium ${value === "" ? "text-[var(--u5-blue)]" : "text-[var(--u5-ink)]"}`}>
+                {tr("自动优选节点")}
+              </span>
+              {value === "" && <Check size={14} className="shrink-0 text-[var(--u5-blue)]" />}
+              <span className="u5-mono shrink-0 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{tr("最近")}</span>
+            </button>
+            {servers.length === 0 ? (
+              <div className="py-6 text-center text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
+                {loading ? tr("正在探测节点…") : tr("暂无可选节点")}
+              </div>
+            ) : (
+              servers.map((s) => {
+                const isSel = s.id === value;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    aria-pressed={isSel}
+                    onClick={() => pick(s.id)}
+                    className={`flex h-10 w-full items-center gap-2 rounded-[var(--u5-r-sm)] px-2.5 text-left text-[length:var(--u5-fs-base)] transition ${
+                      isSel ? "bg-[var(--u5-blue-soft)]" : "hover:bg-[var(--u5-hover)]"
+                    }`}
+                  >
+                    <span className={`min-w-0 flex-1 truncate ${isSel ? "font-medium text-[var(--u5-blue)]" : "text-[var(--u5-ink)]"}`}>
+                      {s.city}
+                      <span className="text-[var(--u5-ink-3)]"> / {s.sponsor}</span>
+                    </span>
+                    {isSel && <Check size={14} className="shrink-0 text-[var(--u5-blue)]" />}
+                    <span className="u5-mono shrink-0 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
+                      {s.latencyMs.toFixed(0)} ms
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -56,6 +56,8 @@ func RunWANWorker(siteJSON string) error {
 	}
 	if err := testWANServer(output, site, meter, false); err == nil {
 		return nil
+	} else if site.StrictServer {
+		return err
 	}
 	// An entry can still be in the directory while its test server is down.
 	if err := output.Encode(WANEvent{Phase: "retry", Message: "主节点响应超时，正在优选自动测速节点..."}); err != nil {
@@ -64,11 +66,14 @@ func RunWANWorker(siteJSON string) error {
 	return testWANServer(output, site, meter, true)
 }
 
-func NewWANClient(connections int, meter *TrafficMeter) *speedtest.Speedtest {
+func NewWANClient(connections int, meter *TrafficMeter, keyword ...string) *speedtest.Speedtest {
 	// A fresh manager per attempt isolates the counters, callbacks and handlers.
 	client := &speedtest.Speedtest{Manager: speedtest.NewDataManager()}
 	speedtest.WithDoer(&http.Client{Timeout: 15 * time.Second})(client)
 	cfg := &speedtest.UserConfig{PingMode: speedtest.HTTP, MaxConnections: connections}
+	if len(keyword) > 0 {
+		cfg.Keyword = keyword[0]
+	}
 	client.NewUserConfig(cfg)
 	cfg.T.DialContext = meter.wrap(realDNSDialContext(cfg.T.DialContext))
 	return client

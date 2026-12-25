@@ -6,6 +6,9 @@ import "strings"
 type SpeedTestConfig struct {
 	// ServerID is a preferred speedtest.net server. Empty picks one automatically.
 	ServerID string `json:"serverId,omitempty"`
+	// StrictServer forbids falling back to an automatic server when the
+	// chosen one fails (user picked this node explicitly).
+	StrictServer bool `json:"strictServer,omitempty"`
 	// PreferredRegions are lowercase city or province words that rank servers of the
 	// site's own carrier when the preferred server is unavailable.
 	PreferredRegions []string `json:"preferredRegions,omitempty"`

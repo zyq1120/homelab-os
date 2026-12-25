@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -20,6 +21,7 @@ func (h speedRoutes) register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/lan-speed/down", h.handleLANSpeedDown)
 	mux.HandleFunc("/api/v1/lan-speed/up", h.handleLANSpeedUp)
 	mux.HandleFunc("/api/v1/speedtest", h.handleWANSpeedtest)
+	mux.HandleFunc("/api/v1/speedtest/servers", h.handleWANServerList)
 	mux.HandleFunc("/api/v1/proxy-speedtest", h.handleProxySpeedtest)
 }
 
@@ -111,7 +113,11 @@ func (h speedRoutes) handleWANSpeedtest(w http.ResponseWriter, r *http.Request) 
 		writeAPIError(w, http.StatusMethodNotAllowed, httpx.CodeMethodNotAllowed, "method not allowed")
 		return
 	}
-	res, _, err := (gatewayBridge{a}).runWAN(r.Context(), nil)
+	var body struct {
+		ServerID string `json:"serverId"`
+	}
+	_ = decodeJSONBody(w, r, &body, 4096)
+	res, _, err := (gatewayBridge{a}).runWANServer(r.Context(), nil, strings.TrimSpace(body.ServerID))
 	if err != nil {
 		log.Printf("speed: wan speedtest failed: %v", err)
 		code, msg := httpx.CodeServiceUnavailable, "外网测速未完成，请稍后重试"
@@ -234,4 +240,37 @@ func (h speedRoutes) handleProxySpeedtest(w http.ResponseWriter, r *http.Request
 		"bytes":        downRes.BytesRead,
 		"timestamp":    time.Now().In(cstZone).Format("15:04:05"),
 	})
+}
+
+// Selectable WAN speedtest servers, cached: fetching + probing takes seconds.
+var wanServerCache struct {
+	sync.Mutex
+	at      time.Time
+	servers []gw.WANServerOption
+}
+
+func (h speedRoutes) handleWANServerList(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeAPIError(w, http.StatusMethodNotAllowed, httpx.CodeMethodNotAllowed, "method not allowed")
+		return
+	}
+	wanServerCache.Lock()
+	defer wanServerCache.Unlock()
+	if time.Since(wanServerCache.at) < 10*time.Minute && len(wanServerCache.servers) > 0 {
+		writeJSON(w, map[string]any{"ok": true, "cached": true, "servers": wanServerCache.servers})
+		return
+	}
+	servers, err := gw.ListWANServers(r.Context())
+	if err != nil || len(servers) == 0 {
+		if len(wanServerCache.servers) > 0 {
+			writeJSON(w, map[string]any{"ok": true, "cached": true, "stale": true, "servers": wanServerCache.servers})
+			return
+		}
+		log.Printf("speed: list wan servers failed: %v", err)
+		writeJSONStatus(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": "测速节点列表拉取失败，请稍后重试", "servers": []any{}})
+		return
+	}
+	wanServerCache.at = time.Now()
+	wanServerCache.servers = servers
+	writeJSON(w, map[string]any{"ok": true, "cached": false, "servers": servers})
 }

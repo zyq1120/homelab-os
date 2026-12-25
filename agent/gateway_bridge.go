@@ -257,6 +257,17 @@ func (g gatewayBridge) wanEvents(c context.Context, t time.Time) any {
 func (g gatewayBridge) runWAN(p context.Context, cb func(wanEvent)) (SpeedTestResult, bool, error) {
 	return g.a.gwEnv().RunWAN(p, cb)
 }
+
+// runWANServer runs the WAN test against one user-chosen server (strict:
+// no silent fallback to another node). Empty id keeps automatic selection.
+func (g gatewayBridge) runWANServer(p context.Context, cb func(wanEvent), serverID string) (SpeedTestResult, bool, error) {
+	env := g.a.gwEnv()
+	if serverID != "" {
+		env.RunWANDeps.Site.ServerID = serverID
+		env.RunWANDeps.Site.StrictServer = true
+	}
+	return env.RunWAN(p, cb)
+}
 func (g gatewayBridge) runProxy(p context.Context, cfg gw.ProxyWorkerConfig, cb func(gw.ProxyEvent)) (gw.ProxyRunResult, error) {
 	return runProxySpeed(p, gw.RunProxyDeps{InstalledRouter: installedRouter}, cfg, cb)
 }

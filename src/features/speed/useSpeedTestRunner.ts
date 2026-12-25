@@ -136,7 +136,16 @@ async function recoverSpeedJob(
   cb.setRunState((prev) => ({ ...prev, running: false, stage: "idle", phaseText: "", errorMsg: fallbackMsg }));
 }
 
-function openWanSpeedStream(cb: StreamCallbacks) {
+export interface WanServerOption {
+  id: string;
+  city: string;
+  sponsor: string;
+  country: string;
+  latencyMs: number;
+  distanceKm: number;
+}
+
+function openWanSpeedStream(cb: StreamCallbacks, serverId = "") {
   const startedAtMs = Date.now();
   let handle: HttpEventSourceHandle | null = null;
   handle = httpEventSource<{
@@ -146,7 +155,7 @@ function openWanSpeedStream(cb: StreamCallbacks) {
     message?: string;
     error?: string;
     result?: { downMbps: number; upMbps: number; latencyMs: number; jitterMs: number; server?: string };
-  }>(`/api/v1/speedtest/stream?t=${Date.now()}`, {
+  }>(`/api/v1/speedtest/stream?${serverId ? `serverId=${encodeURIComponent(serverId)}&` : ""}t=${Date.now()}`, {
     idleTimeoutMs: 60_000,
     onMessage: (msg) => {
       if (cb.streamRef.current !== handle) return;
@@ -482,6 +491,22 @@ export function useSpeedTestRunner({
     error: false,
   });
   const [selectedProxyNode, setSelectedProxyNode] = useState("");
+  const [wanServers, setWanServers] = useState<WanServerOption[]>([]);
+  const [wanServersLoading, setWanServersLoading] = useState(false);
+  const [selectedWanServerId, setSelectedWanServerId] = useState("");
+
+  useEffect(() => {
+    if (mode !== "wan" || wanServers.length > 0 || wanServersLoading) return;
+    setWanServersLoading(true);
+    void httpRaw(`/api/v1/speedtest/servers?t=${Date.now()}`, { cache: "no-store", timeoutMs: 30_000 })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as { servers?: WanServerOption[] };
+        if (Array.isArray(data.servers)) setWanServers(data.servers);
+      })
+      .catch(() => {})
+      .finally(() => setWanServersLoading(false));
+  }, [mode, wanServers.length, wanServersLoading]);
 
   const historyRequest = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -546,7 +571,7 @@ export function useSpeedTestRunner({
       stopTest(true);
       setLive(EMPTY_LIVE);
       setRunState({ running: true, stage: "ping", errorMsg: null, phaseText: tr("连接公网测速节点…") });
-      openWanSpeedStream(cb);
+      openWanSpeedStream(cb, selectedWanServerId);
     } else if (mode === "proxy") {
       const target = selectedProxyNode || proxyNodes[0];
       if (!target) {
@@ -565,7 +590,7 @@ export function useSpeedTestRunner({
       setRunState({ running: true, stage: "ping", errorMsg: null, phaseText: tr("探测内网延迟…") });
       void executeLanSpeedTest(ctrl, abortRef, setLive, setRunState, reloadHistory);
     }
-  }, [mode, selectedProxyNode, proxyNodes, stopTest, reloadHistory]);
+  }, [mode, selectedProxyNode, proxyNodes, selectedWanServerId, stopTest, reloadHistory]);
 
   return {
     stage: runState.stage,
@@ -586,6 +611,10 @@ export function useSpeedTestRunner({
     proxyNodes,
     selectedProxyNode,
     setSelectedProxyNode,
+    wanServers,
+    wanServersLoading,
+    selectedWanServerId,
+    setSelectedWanServerId,
     startTest,
     stopTest,
     resetMeasurements,

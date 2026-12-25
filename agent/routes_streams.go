@@ -81,6 +81,7 @@ func (h streamsRoutes) handleSpeedtestStream(w http.ResponseWriter, r *http.Requ
 	// a remote console's SSE stream can drop mid-test. Disconnecting must
 	// not cancel the measurement; the frontend polls /speedtest/status
 	// to recover the outcome.
+	serverID := strings.TrimSpace(r.URL.Query().Get("serverId"))
 	a.speedJobStart("wan")
 	events := make(chan map[string]any, 512)
 	type wanOutcome struct {
@@ -93,7 +94,7 @@ func (h streamsRoutes) handleSpeedtestStream(w http.ResponseWriter, r *http.Requ
 		defer recoverTask("wan_speedtest_job")
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 		defer cancel()
-		res, saved, err := (gatewayBridge{a}).runWAN(ctx, func(event wanEvent) {
+		res, saved, err := (gatewayBridge{a}).runWANServer(ctx, func(event wanEvent) {
 			payload := map[string]any{"phase": event.Phase, "ms": event.Ms, "mbps": event.Mbps}
 			if event.Message != "" {
 				payload["message"] = event.Message
@@ -102,7 +103,7 @@ func (h streamsRoutes) handleSpeedtestStream(w http.ResponseWriter, r *http.Requ
 			case events <- payload:
 			default:
 			}
-		})
+		}, serverID)
 		if err != nil {
 			msg := "外网测速未完成，请稍后重试"
 			if strings.Contains(err.Error(), "正在进行中") {

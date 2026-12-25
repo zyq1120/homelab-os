@@ -197,6 +197,10 @@ export function SpeedV5({ snap, mode, modePicker, onRunningChange }: SpeedV5Prop
           proxyNodeTree={runner.proxyNodeTree}
           selectedProxyNode={runner.selectedProxyNode}
           onSelectProxyNode={runner.setSelectedProxyNode}
+          wanServers={runner.wanServers}
+          wanServersLoading={runner.wanServersLoading}
+          selectedWanServerId={runner.selectedWanServerId}
+          onSelectWanServer={runner.setSelectedWanServerId}
           onStart={runner.startTest}
           onStop={() => runner.stopTest(false)}
           onReset={runner.resetMeasurements}
