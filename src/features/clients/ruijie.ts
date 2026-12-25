@@ -49,8 +49,9 @@ export function useRuijieClients(): ClientDevice[] {
 export function ruijieToClients(terminals: RuijieTerminal[]): ClientDevice[] {
   return terminals
     // The R5C itself appears as a Ruijie LAN terminal (eth2); it is the
-    // parent gateway, not a downstream device.
-    .filter((t) => t.kind !== "router-ap")
+    // parent gateway, not a downstream device. Downstream router APs
+    // (kind router-ap) stay in the list.
+    .filter((t) => !t.name.toLowerCase().includes("istoreos"))
     .map((t) => ({
       id: `ruijie-${t.mac || t.ip}`,
       name: t.label || t.name,

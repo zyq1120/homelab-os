@@ -213,7 +213,13 @@ export function filterTopologyClients(
 ) {
   const q = opts.query.trim().toLowerCase();
   return clients
-    .filter((c) => (c.online ? opts.showOnline : opts.showOffline) && c.kind !== "router-ap" && c.kind !== "mesh-ap")
+    // Gateway-side APs render as topology nodes, not terminals; downstream
+    // APs behind the Ruijie node are terminals there and stay visible.
+    .filter(
+      (c) =>
+        (c.online ? opts.showOnline : opts.showOffline) &&
+        (c.uplinkNodeId === "ruijie" || (c.kind !== "router-ap" && c.kind !== "mesh-ap")),
+    )
     .filter((c) => {
       if (opts.onlyActiveRate) {
         const rateSum =

@@ -11,7 +11,8 @@ func TestClassifyRuijieTerminal(t *testing.T) {
 		{"cuco-plug-cp2_miap1401", "58:b6:23:00:00:01", "小米智能插座 · cuco-plug-cp2_miap1401", "smart-plug"},
 		{"mibx2-washer-v2_mibt7F8F", "b4:60:ed:00:00:01", "米家洗衣机 · mibx2-washer-v2_mibt7F8F", "washer"},
 		{"realme-GT-Neo5", "a6:27:bd:00:00:01", "realme 手机 · realme-GT-Neo5", "phone"},
-		{"*", "8c:dc:02:00:00:01", "未知设备（中兴 ZTE）", "iot"},
+		{"*", "8c:dc:02:00:00:01", "中兴路由器 AP", "router-ap"},
+		{"192.168.110.14", "cc:29:bd:00:00:01", "中兴路由器 AP", "router-ap"},
 		{"192.168.110.24", "b8:50:d8:00:00:01", "未知设备（小米）", "iot"},
 		{"iStoreOSp", "c8:4d:44:00:00:01", "主路由 R5C（eth2 上联）", "router-ap"},
 	}

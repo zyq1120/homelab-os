@@ -342,6 +342,10 @@ func classifyRuijieTerminal(name, mac string) (label, kind, vendor string) {
 	switch {
 	case strings.Contains(n, "istoreos"):
 		return "主路由 R5C（eth2 上联）", "router-ap", vendor
+	case vendor == "中兴 ZTE":
+		// Owner-confirmed: the ZTE-OUI terminals downstream of the Ruijie
+		// gateway are router APs, not unknown IoT.
+		return "中兴路由器 AP", "router-ap", vendor
 	case strings.Contains(n, "chuangmi.camera"), strings.Contains(n, "ipcamera"),
 		strings.Contains(n, "ja_ipc"), strings.Contains(n, "camera"):
 		return "摄像头 · " + name, "camera", vendor
