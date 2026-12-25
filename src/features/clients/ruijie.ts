@@ -10,6 +10,9 @@ export interface RuijieTerminal {
   ip: string;
   mac: string;
   connectType: string;
+  port?: string;
+  ssid?: string;
+  rssi?: string;
   upBps: number;
   downBps: number;
 }
@@ -69,7 +72,7 @@ export function ruijieToClients(terminals: RuijieTerminal[]): ClientDevice[] {
       band: "wired" as const,
       kind: (t.kind || "iot") as DeviceKind,
       connection: "wired-1g" as const,
-      uplinkLabel: "锐捷下级",
+      uplinkLabel: t.kind === "router-ap" ? "锐捷下级 · 发射 WiFi" : "锐捷下级 · 经中兴 AP WiFi（归属未知）",
       uplinkNodeId: "ruijie",
       online: true,
       rxMbps: t.downBps / 1e6,

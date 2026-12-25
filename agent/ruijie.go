@@ -41,6 +41,9 @@ type ruijieTerminal struct {
 	IP          string `json:"ip"`
 	MAC         string `json:"mac"`
 	ConnectType string `json:"connectType"`
+	Port        string `json:"port,omitempty"`
+	SSID        string `json:"ssid,omitempty"`
+	RSSI        string `json:"rssi,omitempty"`
 	UpBps       int64  `json:"upBps"`
 	DownBps     int64  `json:"downBps"`
 	OnlineSince int64  `json:"onlineSince,omitempty"`
@@ -240,6 +243,9 @@ func (c *ruijieClient) fetchLocked(ctx context.Context) (*ruijieStatus, error) {
 				FlowUp      string `json:"flowUp"`
 				FlowDown    string `json:"flowDown"`
 				ConnectType string `json:"connectType"`
+	Port        string `json:"port,omitempty"`
+	SSID        string `json:"ssid,omitempty"`
+	RSSI        string `json:"rssi,omitempty"`
 			} `json:"list"`
 		}
 		if err := json.Unmarshal(data[0], &users); err == nil {
@@ -255,7 +261,7 @@ func (c *ruijieClient) fetchLocked(ctx context.Context) (*ruijieStatus, error) {
 				label, kind, vendor := classifyRuijieTerminal(name, u.MAC)
 				st.Terminals = append(st.Terminals, ruijieTerminal{
 					Name: name, Label: label, Kind: kind, Vendor: vendor,
-					IP: u.UserIP, MAC: u.MAC, ConnectType: u.ConnectType,
+					IP: u.UserIP, MAC: u.MAC, ConnectType: u.ConnectType, Port: u.Port, SSID: u.SSID, RSSI: u.RSSI,
 					UpBps: parseRuijieInt(u.FlowUp) * 8, DownBps: parseRuijieInt(u.FlowDown) * 8,
 					OnlineSince: parseRuijieInt(u.OnlineTime),
 				})
@@ -344,8 +350,11 @@ func classifyRuijieTerminal(name, mac string) (label, kind, vendor string) {
 		return "主路由 R5C（eth2 上联）", "router-ap", vendor
 	case vendor == "中兴 ZTE":
 		// Owner-confirmed: the ZTE-OUI terminals downstream of the Ruijie
-		// gateway are router APs, not unknown IoT.
-		return "中兴路由器 AP", "router-ap", vendor
+		// gateway are router APs broadcasting the household WiFi; most
+		// downstream terminals join through them. eWeb user_list carries
+		// ssid/rssi fields but they are empty and every terminal reports
+		// connectType=wire on LAN2, so per-AP attribution is unknown.
+		return "中兴路由器 AP · 发射 WiFi", "router-ap", vendor
 	case strings.Contains(n, "chuangmi.camera"), strings.Contains(n, "ipcamera"),
 		strings.Contains(n, "ja_ipc"), strings.Contains(n, "camera"):
 		return "摄像头 · " + name, "camera", vendor

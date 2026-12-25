@@ -240,7 +240,7 @@ function MobileApBranchCard({
     .join(" / ");
   const rjWans = branch.ruijieWans ?? [];
   const subtitle = rjWans.length > 0
-    ? tr("双 WAN 负载均衡 1:1 · 网口 移动WAN/WAN1/LAN 已接")
+    ? tr("双 WAN 1:1 · 中兴 AP 发射 WiFi · 终端归属未知")
     : branch.isMesh
     ? meshMeta
       ? `Mesh ${meshMeta}`

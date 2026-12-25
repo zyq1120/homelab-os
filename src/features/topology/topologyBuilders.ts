@@ -394,7 +394,7 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
         // second WAN into the R5C LAN (1:1 load balance), and the USB
         // NIC collection link into its LAN. Port state comes from the
         // known wiring; rates are the live eWeb dual-WAN counters.
-        apNode.subtitle = tr("双 WAN 负载均衡 1:1 · 网口 移动WAN/WAN1/LAN 已接");
+        apNode.subtitle = tr("双 WAN 1:1 · 中兴 AP 发射 WiFi · 终端归属未知");
         const wanDirect = rjWans.find((w) => w.id === "wan");
         const wanViaR5c = rjWans.find((w) => w.id === "wan1");
         if (wanDirect) {
