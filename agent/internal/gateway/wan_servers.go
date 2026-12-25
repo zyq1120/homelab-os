@@ -60,6 +60,9 @@ func ListWANServers(ctx context.Context) ([]WANServerOption, error) {
 		servers = append(servers, f.servers...)
 	}
 	if len(servers) == 0 {
+		if cn := ListCNWANServers(ctx); len(cn) > 0 {
+			return cn, nil
+		}
 		return nil, firstErr
 	}
 	seen := map[string]bool{}
@@ -131,5 +134,7 @@ func ListWANServers(ctx context.Context) ([]WANServerOption, error) {
 	if len(out) > 24 {
 		out = out[:24]
 	}
-	return out, nil
+	// Domestic carrier nodes first: they measure the mainland line directly.
+	cn := ListCNWANServers(ctx)
+	return append(cn, out...), nil
 }

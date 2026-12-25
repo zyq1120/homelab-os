@@ -583,7 +583,9 @@ export function WanServerSelect({
   const selected = servers.find((s) => s.id === value);
   const title = selected ? `${selected.city} / ${selected.sponsor}` : tr("自动优选节点");
   const detail = selected
-    ? tr("延迟 {0} ms · {1} km", selected.latencyMs.toFixed(0), selected.distanceKm.toFixed(0))
+    ? selected.distanceKm > 0
+      ? tr("延迟 {0} ms · {1} km", selected.latencyMs.toFixed(0), selected.distanceKm.toFixed(0))
+      : tr("延迟 {0} ms · 国内节点", selected.latencyMs.toFixed(0))
     : loading
       ? tr("正在探测节点…")
       : tr("公网多流测速");

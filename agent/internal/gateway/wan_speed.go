@@ -51,6 +51,9 @@ func RunWANWorker(siteJSON string) error {
 	output := json.NewEncoder(os.Stdout)
 	// Shared by both attempts: a failed first server has used data too.
 	meter := &TrafficMeter{}
+	if node, ok := cnNodeByID(site.ServerID); ok {
+		return TestCNWANServer(output, node, meter)
+	}
 	if site.ServerID == "" {
 		return testWANServer(output, site, meter, true)
 	}
