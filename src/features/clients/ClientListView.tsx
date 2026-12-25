@@ -11,7 +11,7 @@ import { deviceControlState, type ControlStatus } from "../../components/control
 import { wifiSignalTextClass } from "../../lib/signalTone";
 import { CapsuleSeg, InlineSparkline, MobileGlassHeader, OutlineSeg, SignalBars, fmtCompactRate, fmtGb } from "../../components/v5/UniFiPrimitives";
 import type { ClientsSubTab } from "../../components/v5/ClientsV5";
-import { RuijiePanel } from "./RuijiePanel";
+import { useRuijieClients } from "./ruijie";
 
 interface ClientListViewProps {
   snap: NetworkSnapshot;
@@ -343,20 +343,22 @@ export function ClientListView({
   const [scope, setScope] = useState<ClientScope>("all");
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<"traffic" | "rate" | "name">("traffic");
+  const ruijieClients = useRuijieClients();
+  const allClients = useMemo(() => [...snap.clients, ...ruijieClients], [snap.clients, ruijieClients]);
 
   const counts = useMemo(() => {
-    const all = snap.clients.length;
-    const online = snap.clients.filter((c) => c.online).length;
-    const g5 = snap.clients.filter((c) => c.online && c.band === "5g").length;
-    const g24 = snap.clients.filter((c) => c.online && (c.band === "2.4g" || c.band === "iot")).length;
-    const wired = snap.clients.filter((c) => c.online && c.band === "wired").length;
-    const managed = snap.clients.filter(managedClient).length;
+    const all = allClients.length;
+    const online = allClients.filter((c) => c.online).length;
+    const g5 = allClients.filter((c) => c.online && c.band === "5g").length;
+    const g24 = allClients.filter((c) => c.online && (c.band === "2.4g" || c.band === "iot")).length;
+    const wired = allClients.filter((c) => c.online && c.band === "wired").length;
+    const managed = allClients.filter(managedClient).length;
     return { all, online, g5, g24, wired, managed };
-  }, [snap.clients, managedClient]);
+  }, [allClients, managedClient]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return snap.clients
+    return allClients
       .filter((c) => {
         if (scope === "online" && !c.online) return false;
         if (scope === "5g" && c.band !== "5g") return false;
@@ -385,7 +387,7 @@ export function ClientListView({
             : -1;
         return traffic(b) - traffic(a);
       });
-  }, [snap.clients, scope, query, sortBy, managedClient]);
+  }, [allClients, scope, query, sortBy, managedClient]);
 
   const isClientPaused = (c: ClientDevice) =>
     control && c.mac ? deviceControlState(control, c.mac) === "paused" : Boolean(c.internetPaused);
@@ -395,7 +397,6 @@ export function ClientListView({
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-4 py-4 lg:gap-6 lg:px-8 lg:py-6">
-      <RuijiePanel />
       <div className="flex flex-col gap-3 md:hidden">
         <MobileGlassHeader
           title={tr("网络终端")}

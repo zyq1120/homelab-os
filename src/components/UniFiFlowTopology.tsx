@@ -22,6 +22,7 @@ import { TopologyCanvasView } from "../features/topology/TopologyCanvasView";
 import { TopologyNodeOverlay, TopologySpotlightBar } from "../features/topology/TopologyNodeOverlay";
 import { TopologyControls } from "../features/topology/TopologyControls";
 import { MobileTopologyTree } from "./observe/MobileTopologyTree";
+import { useRuijieClients } from "../features/clients/ruijie";
 
 export {
   classifyDeviceCategory,
@@ -184,9 +185,10 @@ export function FlowTree({
   const forceExpandSsids = Boolean(query.trim()) || bandFilter !== "all" || uplinkFilter !== "all" || onlyActiveRate || (showOffline && !showOnline);
   const collapsed = useMemo<Record<string, boolean>>(() => (forceExpandSsids ? {} : savedGroups), [forceExpandSsids, savedGroups]);
 
+  const ruijieClients = useRuijieClients();
   const onlineClients = useMemo(
-    () => filterTopologyClients(snap.clients, { showOnline, showOffline, onlyActiveRate, uplinkFilter, bandFilter, query }),
-    [snap.clients, bandFilter, query, showOnline, showOffline, onlyActiveRate, uplinkFilter],
+    () => filterTopologyClients([...snap.clients, ...ruijieClients], { showOnline, showOffline, onlyActiveRate, uplinkFilter, bandFilter, query }),
+    [snap.clients, ruijieClients, bandFilter, query, showOnline, showOffline, onlyActiveRate, uplinkFilter],
   );
 
   const { livingGroups, wiredDirect, bedroomClients } = useMemo(() => groupTopologyClients(onlineClients, groupBy), [onlineClients, groupBy]);

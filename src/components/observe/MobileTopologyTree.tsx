@@ -25,6 +25,7 @@ import {
   type LivingBucketModel,
   type TopologyGroupBy,
 } from "../../features/topology/topologyTypes";
+import { useRuijieClients } from "../../features/clients/ruijie";
 
 export interface MobileTopologyTreeProps {
   snap: NetworkSnapshot;
@@ -328,9 +329,10 @@ export function MobileTopologyTree({
 }: MobileTopologyTreeProps) {
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
 
+  const ruijieClients = useRuijieClients();
   const onlineClients = useMemo(
     () =>
-      filterTopologyClients(snap.clients, {
+      filterTopologyClients([...snap.clients, ...ruijieClients], {
         showOnline,
         showOffline,
         onlyActiveRate,
@@ -338,7 +340,7 @@ export function MobileTopologyTree({
         bandFilter,
         query,
       }),
-    [snap.clients, showOnline, showOffline, onlyActiveRate, uplinkFilter, bandFilter, query],
+    [snap.clients, ruijieClients, showOnline, showOffline, onlyActiveRate, uplinkFilter, bandFilter, query],
   );
 
   const { wiredDirect, apBranches, directBuckets } = useMemo(() => {

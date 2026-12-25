@@ -35,6 +35,9 @@ import (
 
 type ruijieTerminal struct {
 	Name        string `json:"name"`
+	Label       string `json:"label"`
+	Kind        string `json:"kind"`
+	Vendor      string `json:"vendor,omitempty"`
 	IP          string `json:"ip"`
 	MAC         string `json:"mac"`
 	ConnectType string `json:"connectType"`
@@ -249,8 +252,10 @@ func (c *ruijieClient) fetchLocked(ctx context.Context) (*ruijieStatus, error) {
 					name = u.UserIP
 				}
 				// flowUp/flowDown are bytes/sec on ReyeeOS.
+				label, kind, vendor := classifyRuijieTerminal(name, u.MAC)
 				st.Terminals = append(st.Terminals, ruijieTerminal{
-					Name: name, IP: u.UserIP, MAC: u.MAC, ConnectType: u.ConnectType,
+					Name: name, Label: label, Kind: kind, Vendor: vendor,
+					IP: u.UserIP, MAC: u.MAC, ConnectType: u.ConnectType,
 					UpBps: parseRuijieInt(u.FlowUp) * 8, DownBps: parseRuijieInt(u.FlowDown) * 8,
 					OnlineSince: parseRuijieInt(u.OnlineTime),
 				})
@@ -322,4 +327,72 @@ func (h ruijieRoutes) register(mux *http.ServeMux) {
 		defer cancel()
 		writeJSON(w, h.a.ruijieStatus(ctx))
 	})
+}
+
+// classifyRuijieTerminal identifies a downstream terminal from its DHCP
+// hostname first, then the MAC OUI vendor. Vendor alone never decides the
+// category: unknown hostnames stay 未知设备 with the vendor attached.
+func classifyRuijieTerminal(name, mac string) (label, kind, vendor string) {
+	oui := strings.ToLower(strings.ReplaceAll(mac, ":", ""))
+	if len(oui) > 6 {
+		oui = oui[:6]
+	}
+	vendor = ruijieOUIVendors[oui]
+	n := strings.ToLower(name)
+	switch {
+	case strings.Contains(n, "istoreos"):
+		return "主路由 R5C（eth2 上联）", "router-ap", vendor
+	case strings.Contains(n, "chuangmi.camera"), strings.Contains(n, "ipcamera"),
+		strings.Contains(n, "ja_ipc"), strings.Contains(n, "camera"):
+		return "摄像头 · " + name, "camera", vendor
+	case strings.HasPrefix(n, "esp_"), strings.HasPrefix(n, "esp-"):
+		return "ESP 智能设备 · " + name, "iot", "乐鑫 Espressif"
+	case strings.Contains(n, "miaisooundbox"), strings.Contains(n, "miaisoundbox"), strings.Contains(n, "soundbox"):
+		return "小米小爱音箱 · " + name, "speaker", vendor
+	case strings.Contains(n, "cuco-plug"), strings.Contains(n, "plug"):
+		return "小米智能插座 · " + name, "smart-plug", vendor
+	case strings.Contains(n, "washer"):
+		return "米家洗衣机 · " + name, "washer", vendor
+	case strings.Contains(n, "realme"):
+		return "realme 手机 · " + name, "phone", vendor
+	case strings.Contains(n, "iphone"):
+		return "iPhone · " + name, "iphone", vendor
+	case strings.Contains(n, "desktop-"), strings.Contains(n, "laptop"):
+		return "电脑 · " + name, "pc-tower", vendor
+	case name == "" || name == "*" || isRuijieIPName(name):
+		if vendor != "" {
+			return "未知设备（" + vendor + "）", "iot", vendor
+		}
+		return "未知设备", "iot", vendor
+	default:
+		if vendor != "" {
+			return name + "（" + vendor + "）", "iot", vendor
+		}
+		return name, "iot", vendor
+	}
+}
+
+func isRuijieIPName(name string) bool {
+	parts := strings.Split(name, ".")
+	if len(parts) != 4 {
+		return false
+	}
+	for _, p := range parts {
+		if _, err := strconv.Atoi(p); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// OUI prefixes seen on downstream IoT/camera/phone hardware. Generic
+// vendor blocks only; no household device identity is hardcoded.
+var ruijieOUIVendors = map[string]string{
+	"94f827": "创米 Imilab", "607ea4": "创米 Imilab",
+	"b850d8": "小米", "4cc64c": "小米", "58b623": "小米", "b460ed": "小米",
+	"8cdc02": "中兴 ZTE", "cc29bd": "中兴 ZTE", "08aa89": "中兴 ZTE",
+	"d4d7cf": "realme", "3cc5dd": "高盛达", "44291e": "AltoBeam",
+	"48d890": "FN-LINK", "2cdd5f": "iComm",
+	"dc4f22": "乐鑫 Espressif", "c44f33": "乐鑫 Espressif",
+	"840d8e": "乐鑫 Espressif", "cc50e3": "乐鑫 Espressif",
 }
