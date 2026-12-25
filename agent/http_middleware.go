@@ -243,7 +243,17 @@ func securityMiddleware(next http.Handler) http.Handler {
 			}
 			_, hasBearerAuth := auth.ExtractBearerToken(r)
 			nonBrowserBearer := origin == "" && secFetch == "" && hasBearerAuth
-			sameOriginSSE := origin == "" && r.Method == http.MethodGet && secFetch == "same-origin"
+			// Safari/iOS EventSource sends neither Origin nor Sec-Fetch-Site
+			// for same-origin GET streams; cross-origin EventSource always
+			// sends Origin, so empty Origin + empty/same-origin Sec-Fetch +
+			// empty or same-host Referer is a same-origin stream.
+			refererOK := true
+			if ref := r.Header.Get("Referer"); ref != "" {
+				if u, err := url.Parse(ref); err != nil || !strings.EqualFold(u.Host, r.Host) {
+					refererOK = false
+				}
+			}
+			sameOriginSSE := origin == "" && r.Method == http.MethodGet && (secFetch == "same-origin" || secFetch == "none" || secFetch == "") && refererOK
 			if !nonBrowserBearer && !sameOriginSSE && !isSameOrigin(origin, r) {
 				writeAPIError(w, http.StatusForbidden, httpx.CodeForbidden, "cross-origin request blocked")
 				return
