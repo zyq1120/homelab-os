@@ -16,7 +16,7 @@ import { ConnectivityDiagnoser } from "../../components/control/ConnectivityDiag
 import { ClientDetailLogsPanel, type ClientModalTab } from "../../components/v5/ClientDetailLogsPanel";
 import { DualAreaChart, InsetKeyValueRow, fmtCompactRate, fmtGb } from "../../components/v5/UniFiPrimitives";
 import { fmtBytes } from "../../lib/format";
-import { wifiSignalTextClass } from "../../lib/signalTone";
+import { wifiSignalColorVar, wifiSignalTextClass } from "../../lib/signalTone";
 import { ClientDetailMobileShell } from "./ClientDetailMobileShell";
 import { ClientDetailDesktopShell } from "./ClientDetailDesktopShell";
 import { HostServicesCard } from "../../components/services/HostServicesCard";
@@ -29,74 +29,154 @@ import { useRuijieStatus } from "./ruijie";
 // counts per band, signal quality, backhaul and downstream list. Show
 // everything already collected; ordinary terminals keep the compact
 // archive rows below. Missing measurements render as —, never invented.
+function SignalBar({ rssi }: { rssi: number | null }) {
+  const pct = rssi == null ? 0 : Math.max(4, Math.min(100, ((rssi + 95) / 55) * 100));
+  return (
+    <span className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-[var(--u5-subtle)]" aria-hidden>
+      <span className="block h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: wifiSignalColorVar(rssi) }} />
+    </span>
+  );
+}
+
 function RouterInfoSection({ client }: { client: ClientDevice }) {
   const { terminals, meshAps, wans } = useRuijieStatus();
   if (client.kind !== "router-ap" && client.kind !== "mesh-ap") return null;
   const meshSelf = meshAps.find(
     (m) => m.host === client.ip || (m.mac && client.mac && m.mac.toLowerCase() === client.mac.toLowerCase()),
   );
-  const stations = terminals.filter((t) => t.apHost === client.ip);
+  const stations = terminals
+    .filter((t) => t.apHost === client.ip)
+    .slice()
+    .sort((a, b) => (Number(b.rssi) || -999) - (Number(a.rssi) || -999));
   const isMainAp = !meshSelf && stations.length > 0;
   const role = meshSelf ? "Mesh 子 AP" : isMainAp ? "Mesh 主 AP" : "路由器 / AP";
   const band24 = stations.filter((t) => t.band === "2.4g");
   const band5 = stations.filter((t) => t.band === "5g");
+  const bandUnknown = stations.length - band24.length - band5.length;
   const rssis = stations.map((t) => Number(t.rssi)).filter((v) => v < 0);
   const avgRssi = rssis.length ? Math.round(rssis.reduce((a, b) => a + b, 0) / rssis.length) : null;
+  const weakCount = rssis.filter((v) => v < -65).length;
   const ssids = [...new Set(stations.map((t) => t.ssid).filter(Boolean))];
-  const rows: Array<[string, string]> = [
-    [tr("设备角色"), role],
-    [tr("型号"), meshSelf?.model || client.model || client.name || "—"],
-    [tr("IP 地址"), client.ip || "—"],
-    [tr("MAC 地址"), client.mac || meshSelf?.mac || "—"],
-    [tr("在线状态"), client.online ? tr("在线") : tr("离线")],
-    [tr("上联"), meshSelf ? `${tr("主 AP")} ${meshSelf.parentHost}` : client.uplinkLabel || "—"],
-    [tr("回程"), meshSelf ? "Mesh（有线千兆）" : isMainAp ? tr("有线接锐捷 LAN") : "—"],
-    [tr("发射 SSID"), ssids.join(" / ") || client.ssid || "—"],
-    [tr("下挂终端"), stations.length ? `${stations.length} ${tr("台")}` : "—"],
-    [tr("2.4G 终端"), stations.length ? `${band24.length} ${tr("台")}` : "—"],
-    [tr("5G 终端"), stations.length ? `${band5.length} ${tr("台")}` : "—"],
-    [tr("平均信号"), avgRssi != null ? `${avgRssi} dBm` : "—"],
-    [tr("实时上行"), fmtCompactRate(client.txMbps)],
-    [tr("实时下行"), fmtCompactRate(client.rxMbps)],
+  const groups: Array<{ title: string; rows: Array<[string, string]> }> = [
+    {
+      title: tr("身份"),
+      rows: [
+        [tr("型号"), meshSelf?.model || client.model || client.name || "—"],
+        [tr("IP 地址"), client.ip || "—"],
+        [tr("MAC 地址"), client.mac || meshSelf?.mac || "—"],
+        [tr("在线状态"), client.online ? tr("在线") : tr("离线")],
+      ],
+    },
+    {
+      title: tr("链路"),
+      rows: [
+        [tr("上联"), meshSelf ? `${tr("主 AP")} ${meshSelf.parentHost}` : client.uplinkLabel || "—"],
+        [tr("回程"), meshSelf ? "Mesh（有线千兆）" : isMainAp ? tr("有线接锐捷 LAN") : "—"],
+        [tr("发射 SSID"), ssids.join(" / ") || client.ssid || "—"],
+        [tr("数据来源"), meshSelf?.source || "Mesh 拓扑 / Telnet 采集"],
+      ],
+    },
     ...(wans.length
-      ? wans.map((w): [string, string] => [
-          `${tr("锐捷")} ${w.label}`,
-          `↑ ${fmtCompactRate(w.upBps / 1e6)} ↓ ${fmtCompactRate(w.downBps / 1e6)}`,
-        ])
+      ? [{
+          title: tr("锐捷双 WAN"),
+          rows: wans.map((w): [string, string] => [
+            w.label,
+            `↑ ${fmtCompactRate(w.upBps / 1e6)}  ↓ ${fmtCompactRate(w.downBps / 1e6)}`,
+          ]),
+        }]
       : []),
-    [tr("数据来源"), meshSelf?.source || "Mesh 拓扑 / Telnet 采集"],
+  ];
+  const metrics: Array<{ label: string; value: string; sub?: React.ReactNode }> = [
+    { label: tr("下挂终端"), value: stations.length ? `${stations.length} ${tr("台")}` : "—" },
+    {
+      label: tr("平均信号"),
+      value: avgRssi != null ? `${avgRssi} dBm` : "—",
+      sub: avgRssi != null ? <SignalBar rssi={avgRssi} /> : undefined,
+    },
+    {
+      label: tr("弱信号"),
+      value: rssis.length ? `${weakCount} ${tr("台")}` : "—",
+      sub: rssis.length ? <span className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">&lt; -65 dBm</span> : undefined,
+    },
+    {
+      label: tr("实时速率"),
+      value: `↑ ${fmtCompactRate(client.txMbps)}`,
+      sub: <span className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">↓ {fmtCompactRate(client.rxMbps)}</span>,
+    },
   ];
   return (
-    <section className="u5-m-card flex flex-col gap-3 p-4 md:border md:border-[var(--u5-hairline)] md:shadow-none">
+    <section className="u5-m-card flex flex-col gap-4 p-4 md:border md:border-[var(--u5-hairline)] md:shadow-none">
       <div className="flex items-center justify-between text-[length:var(--u5-fs-md)]">
         <span className="font-semibold text-[var(--u5-ink)]">{tr("路由器详情")}</span>
-        <span className="u5-badge bg-[var(--u5-blue-soft,var(--u5-subtle))] text-[var(--u5-blue)]">{role}</span>
+        <span className="u5-badge bg-[var(--u5-blue-soft)] text-[var(--u5-blue)]">{role}</span>
       </div>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-2 md:grid-cols-3 lg:grid-cols-4">
-        {rows.map(([k, v]) => (
-          <div key={k} className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{k}</span>
-            <span className="u5-mono truncate text-[length:var(--u5-fs-base)] text-[var(--u5-ink)]" title={v}>{v}</span>
+
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[8px] bg-[var(--u5-hairline)] md:grid-cols-4">
+        {metrics.map((m) => (
+          <div key={m.label} className="flex flex-col items-center gap-1 bg-[var(--u5-subtle)] px-3 py-3 text-center">
+            <span className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{m.label}</span>
+            <span className="u5-mono text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">{m.value}</span>
+            {m.sub}
           </div>
         ))}
       </div>
+
       {stations.length > 0 && (
-        <div className="border-t border-[var(--u5-hairline)] pt-2">
+        <div className="flex flex-col gap-1.5">
+          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--u5-subtle)]" aria-hidden>
+            <span style={{ width: `${(band24.length / stations.length) * 100}%`, backgroundColor: "var(--u5-blue)" }} />
+            <span style={{ width: `${(band5.length / stations.length) * 100}%`, backgroundColor: "var(--u5-ok)" }} />
+            <span style={{ width: `${(bandUnknown / stations.length) * 100}%`, backgroundColor: "var(--u5-ink-3)" }} />
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+            <span><span className="mr-1 inline-block h-2 w-2 rounded-full align-middle" style={{ backgroundColor: "var(--u5-blue)" }} />2.4G {band24.length} {tr("台")}</span>
+            <span><span className="mr-1 inline-block h-2 w-2 rounded-full align-middle" style={{ backgroundColor: "var(--u5-ok)" }} />5G {band5.length} {tr("台")}</span>
+            {bandUnknown > 0 && <span>{tr("频段未知")} {bandUnknown} {tr("台")}</span>}
+          </div>
+        </div>
+      )}
+
+      <div className={`grid grid-cols-1 gap-x-8 gap-y-4 md:grid-cols-2 ${groups.length > 2 ? "lg:grid-cols-3" : ""}`}>
+        {groups.map((g) => (
+          <div key={g.title} className="min-w-0">
+            <div className="mb-1 text-[length:var(--u5-fs-sm)] font-medium text-[var(--u5-ink-2)]">{g.title}</div>
+            <div className="divide-y divide-[var(--u5-hairline)]">
+              {g.rows.map(([k, v]) => (
+                <div key={k} className="flex min-h-[32px] items-center justify-between gap-3 text-[length:var(--u5-fs-base)]">
+                  <span className="shrink-0 text-[var(--u5-ink-3)]">{k}</span>
+                  <span className="u5-mono min-w-0 truncate text-right text-[var(--u5-ink)]" title={v}>{v}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {stations.length > 0 && (
+        <div className="border-t border-[var(--u5-hairline)] pt-3">
           <div className="mb-1 text-[length:var(--u5-fs-sm)] font-medium text-[var(--u5-ink-2)]">
             {tr("下挂终端")}（{stations.length}）
           </div>
           <div className="divide-y divide-[var(--u5-hairline)]">
-            {stations.map((t) => (
-              <div key={t.mac || t.ip} className="flex min-h-[36px] items-center justify-between gap-3 text-[length:var(--u5-fs-base)]">
-                <span className="min-w-0 truncate text-[var(--u5-ink)]">{t.label || t.name}</span>
-                <span className="u5-mono shrink-0 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
-                  {t.ip}
-                  {t.band ? ` ${t.band.toUpperCase()}` : ""}
-                  {t.rssi ? ` ${t.rssi} dBm` : ""}
-                  {t.linkMbps ? ` ${t.linkMbps}M` : ""}
-                </span>
-              </div>
-            ))}
+            {stations.map((t) => {
+              const rssi = Number(t.rssi) < 0 ? Number(t.rssi) : null;
+              return (
+                <div key={t.mac || t.ip} className="flex min-h-[40px] items-center justify-between gap-3 text-[length:var(--u5-fs-base)]">
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate text-[var(--u5-ink)]">{t.label || t.name}</span>
+                    <span className="u5-mono truncate text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+                      {t.ip}{t.band ? ` · ${t.band.toUpperCase()}` : ""}{t.linkMbps ? ` · ${t.linkMbps}M` : ""}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <SignalBar rssi={rssi} />
+                    <span className={`u5-mono w-[64px] text-right text-[length:var(--u5-fs-sm)] ${wifiSignalTextClass(rssi)}`}>
+                      {rssi != null ? `${rssi} dBm` : "—"}
+                    </span>
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
