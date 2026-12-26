@@ -99,18 +99,20 @@ export function ruijieToClients(terminals: RuijieTerminal[], meshAps: MeshAP[] =
       kind: (t.kind || "iot") as DeviceKind,
       connection: (t.apLabel ? (t.band === "5g" ? "wifi-7" : "wifi-6") : "wired-1g") as "wired-1g" | "wifi-6" | "wifi-7",
       uplinkLabel: meshChild
-        ? `锐捷下级 · Mesh 子 AP（经主 AP ${meshChild.parentHost}）· 发射 WiFi（终端归属未采集）`
+        ? `锐捷下级 · Mesh 子 AP（经主 AP ${meshChild.parentHost}）· 发射 WiFi`
         : t.kind === "router-ap"
           ? apHosts.has(t.ip)
             ? "锐捷下级 · Mesh 主 AP · 发射 WiFi"
             : "锐捷下级 · 中兴 AP · 发射 WiFi（终端归属未采集）"
           : t.apLabel
-            ? `锐捷下级 · 经${t.apLabel} ${t.band === "5g" ? "5G" : "2.4G"}${t.rssi ? ` ${t.rssi} dBm` : ""}`
+            ? `锐捷下级 · 经${t.apLabel}${t.band === "5g" ? " 5G" : t.band === "2.4g" ? " 2.4G" : ""}${t.rssi ? ` ${t.rssi} dBm` : ""}`
             : "锐捷下级 · 经中兴 AP WiFi（归属未知）",
+      // Stations attributed to a sub-AP (apHost = sub-AP IP) hang under
+      // that sub-AP node, not the main AP node.
       uplinkNodeId: meshChild
         ? `${meshChild.id}-self`
         : t.apLabel
-          ? ZTE_AP_NODE_ID
+          ? (meshAps.find((m) => m.host === t.apHost)?.id ?? ZTE_AP_NODE_ID)
           : t.kind === "router-ap" && apHosts.has(t.ip)
             ? `${ZTE_AP_NODE_ID}-self`
             : "ruijie",
@@ -133,11 +135,18 @@ export const ZTE_AP_NODE_ID = "zte-e2633-ap";
 export function withZteApNode(apNodes: ApRadioNode[], terminals: RuijieTerminal[], meshAps: MeshAP[] = []): ApRadioNode[] {
   const attributed = terminals.filter((t) => t.apLabel);
   if (attributed.length === 0 || apNodes.some((a) => a.id === ZTE_AP_NODE_ID)) return apNodes;
-  const host = attributed.find((t) => t.apHost)?.apHost ?? "";
+  // Main AP host: the sub-APs' parent, else an attributed host that is
+  // not itself a sub-AP. attributed[0] may be a sub-AP station.
+  const subHosts = new Set(meshAps.map((m) => m.host));
+  const host =
+    meshAps[0]?.parentHost ??
+    attributed.find((t) => t.apHost && !subHosts.has(t.apHost))?.apHost ??
+    "";
+  const mainStations = attributed.filter((t) => t.apHost === host);
   const apSelf = terminals.find((t) => t.kind === "router-ap" && host && t.ip === host);
   const node: ApRadioNode = {
     id: ZTE_AP_NODE_ID,
-    name: attributed[0].apLabel ?? "ZTE AP",
+    name: mainStations[0]?.apLabel ?? "中兴 E2633 AP",
     model: "ZTE Mesh",
     location: host,
     ip: host,
@@ -145,31 +154,34 @@ export function withZteApNode(apNodes: ApRadioNode[], terminals: RuijieTerminal[
     backhaul: "mesh",
     channel5g: "",
     channel24g: "",
-    clients5g: attributed.filter((t) => t.band === "5g").length,
-    clients24g: attributed.filter((t) => t.band === "2.4g").length,
+    clients5g: mainStations.filter((t) => t.band === "5g").length,
+    clients24g: mainStations.filter((t) => t.band === "2.4g").length,
     clientsIot: 0,
     clientsWired: 0,
     online: true,
   };
-  // Operator-confirmed Mesh sub-APs behind the main AP (via the agent).
-  // No station table is collected for them, so they carry no claimed
-  // terminals; the label says attribution is unknown.
-  const children: ApRadioNode[] = meshAps.map((m) => ({
-    id: m.id,
-    name: m.label,
-    model: m.model ? `${m.model} Mesh` : "ZTE Mesh",
-    location: `${m.host} · Mesh 回程 · 终端归属未知（${m.source}）${m.online ? "" : " · 当前无响应"}`,
-    ip: m.host,
-    mac: m.mac ?? "",
-    backhaul: "mesh",
-    channel5g: "",
-    channel24g: "",
-    clients5g: 0,
-    clients24g: 0,
-    clientsIot: 0,
-    clientsWired: 0,
-    online: m.online,
-    parentId: ZTE_AP_NODE_ID,
-  }));
+  // Mesh sub-APs behind the main AP. Their stations come from the main
+  // AP's Mesh topology + bridge FDB (apHost = sub-AP IP); band/RSSI are
+  // not exposed for them, so counts go to clientsIot (unknown band).
+  const children: ApRadioNode[] = meshAps.map((m) => {
+    const stations = attributed.filter((t) => t.apHost === m.host);
+    return {
+      id: m.id,
+      name: m.label,
+      model: m.model ? `${m.model} Mesh` : "ZTE Mesh",
+      location: `${m.host} · Mesh 回程 · ${stations.length} 台终端${m.online ? "" : " · 当前无响应"}`,
+      ip: m.host,
+      mac: m.mac ?? "",
+      backhaul: "mesh" as const,
+      channel5g: "",
+      channel24g: "",
+      clients5g: stations.filter((t) => t.band === "5g").length,
+      clients24g: stations.filter((t) => t.band === "2.4g").length,
+      clientsIot: stations.filter((t) => t.band !== "5g" && t.band !== "2.4g").length,
+      clientsWired: 0,
+      online: m.online,
+      parentId: ZTE_AP_NODE_ID,
+    };
+  });
   return [...apNodes, node, ...children];
 }

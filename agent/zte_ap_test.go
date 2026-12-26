@@ -107,6 +107,7 @@ func TestParseZteMeshStations(t *testing.T) {
 		"  2     2c:dd:5f:19:f2:92         0     no                 0.04\n" +
 		"  2     84:0d:8e:46:71:52         0     no               109.80\n" +
 		"  1     8c:dc:02:ed:e7:ac         0     no                 0.93\n" +
+		"  1     cc:29:bd:39:cc:81         0     no                 0.10\n" +
 		"  1     60:7e:a4:86:a3:49         0     no                 1.74\n" +
 		"  5     58:b6:23:93:14:01         0     no                 2.53\n"
 	got := parseZteMeshStations(out, "HUAWEI-04097H")
@@ -121,5 +122,8 @@ func TestParseZteMeshStations(t *testing.T) {
 	}
 	if _, ok := got["58:B6:23:93:14:01"]; ok {
 		t.Error("local wlan station must not be claimed by a sub-AP")
+	}
+	if _, ok := got["CC:29:BD:39:CC:81"]; ok {
+		t.Error("controller itself must not be claimed by a sub-AP")
 	}
 }

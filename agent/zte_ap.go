@@ -316,18 +316,24 @@ func parseZteMeshStations(out, ssid string) map[string]zteStation {
 		portMACs[m[1]] = append(portMACs[m[1]], mac)
 		macPort[mac] = m[1]
 	}
+	// Every Mesh node's own MAC (controller included) can appear in a
+	// sub-AP's FDB port; none of them is a station of that sub-AP.
+	nodeMACs := map[string]bool{}
+	for _, node := range wrap.Mesh.Topology {
+		nodeMACs[strings.ToUpper(strings.ReplaceAll(node.MAC, ":", ""))] = true
+	}
 	for _, node := range wrap.Mesh.Topology {
 		if node.Role == 1 || node.IP == "" {
 			continue // controller itself
 		}
-		apMAC := strings.ToUpper(node.MAC)
+		apMAC := strings.ToUpper(strings.ReplaceAll(node.MAC, ":", ""))
 		port, ok := macPort[apMAC]
 		if !ok {
 			continue
 		}
 		label := "中兴 Mesh 子 AP " + node.IP
 		for _, mac := range portMACs[port] {
-			if mac == apMAC {
+			if nodeMACs[mac] {
 				continue
 			}
 			colon := mac[0:2] + ":" + mac[2:4] + ":" + mac[4:6] + ":" + mac[6:8] + ":" + mac[8:10] + ":" + mac[10:12]
