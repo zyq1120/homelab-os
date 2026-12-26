@@ -446,7 +446,10 @@ export async function captureFloorplanSurvey(payload: {
     return {
       ok: false,
       code: typeof data.code === "string" ? data.code : undefined,
-      error: (typeof data.error === "string" && data.error) || tr("点测失败 ({0})", res.status),
+      error:
+        data.code === "select_client" || res.status === 409
+          ? tr("点测未执行：未自动识别到点测设备。请先在上方选择一台在线设备，再点按户型图点测。")
+          : (typeof data.error === "string" && data.error) || tr("点测失败 ({0})", res.status),
     };
   } catch (err) {
     warnNonAbort("captureFloorplanSurvey", err);

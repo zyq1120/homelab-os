@@ -70,6 +70,17 @@ export function FloorplanCoverageMatrix({
   apNodes?: ApRadioNode[];
   has24g?: boolean;
 }) {
+  // Duplicate room names (mirrored houses) get a position tag from labelPos.
+  const nameCounts = new Map<string, number>();
+  roomCoverage.forEach(({ room }) => nameCounts.set(room.name, (nameCounts.get(room.name) ?? 0) + 1));
+  const xs = roomCoverage.map(({ room }) => room.labelPos[0]);
+  const ys = roomCoverage.map(({ room }) => room.labelPos[1]);
+  const midX = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const midY = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const roomLabel = (room: RoomDef) =>
+    (nameCounts.get(room.name) ?? 0) > 1
+      ? `${room.name}（${room.labelPos[0] <= midX ? tr("左侧") : tr("右侧")}·${room.labelPos[1] <= midY ? tr("上部") : tr("下部")}）`
+      : room.name;
   return (
     <section className="ui-panel overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 ui-hairline-b">
@@ -90,7 +101,7 @@ export function FloorplanCoverageMatrix({
             <div key={room.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-[length:var(--u5-fs-sm)]">
               <div className="min-w-0">
                 <div className="flex min-w-0 items-baseline gap-1.5">
-                  <span className="truncate font-semibold text-[var(--u5-ink)]">{room.name}</span>
+                  <span className="truncate font-semibold text-[var(--u5-ink)]">{roomLabel(room)}</span>
                   {room.area && <span className="shrink-0 u5-mono text-[var(--u5-ink-3)]">{room.area}</span>}
                   {surveyCnt5 > 0 && (
                     <span className="u5-badge bg-[var(--u5-ok-soft)] text-[var(--u5-ok)]">
@@ -143,7 +154,7 @@ export function FloorplanCoverageMatrix({
                   <td className="px-4 py-2 font-medium text-[var(--u5-ink)] lg:max-xl:px-2">
                     <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 lg:max-xl:flex-col lg:max-xl:items-start lg:max-xl:gap-y-0">
                       <div className="flex min-w-0 max-w-full items-center gap-1">
-                        <span className="truncate">{room.name}</span>
+                        <span className="truncate">{roomLabel(room)}</span>
                         {surveyCnt5 > 0 && (
                           <span className="u5-badge bg-[var(--u5-ok-soft)] text-[var(--u5-ok)]">
                             {tr("实测")}

@@ -63,24 +63,45 @@ export interface MeshAP {
 // regular terminals whose uplink is the Ruijie node; no special panel.
 export interface RuijieWAN { id: string; label: string; ip?: string; status?: string; speedMbps?: number; duplex?: string; upBps: number; downBps: number }
 export interface RuijiePort { name: string; panelName: string; ip?: string; status: string; speedMbps?: number; duplex?: string }
-export function useRuijieStatus(): { clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[]; meshAps: MeshAP[]; ports: RuijiePort[]; dualWan: RuijieDualWan | null } {
-  const empty = { clients: [], wans: [], terminals: [], meshAps: [], ports: [], dualWan: null };
-  const [state, setState] = useState<{ clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[]; meshAps: MeshAP[]; ports: RuijiePort[]; dualWan: RuijieDualWan | null }>(empty);
+export interface RuijieState { clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[]; meshAps: MeshAP[]; ports: RuijiePort[]; dualWan: RuijieDualWan | null }
+const RUIJIE_EMPTY: RuijieState = { clients: [], wans: [], terminals: [], meshAps: [], ports: [], dualWan: null };
+// Shared singleton poller: many panels mount this hook at once; per-instance
+// 1s polling stacked 6+ pending /ruijie/status requests and starved chunk
+// loads on module switches. One in-flight request, timeout + backoff,
+// last good state kept on failure.
+let ruijieState: RuijieState = RUIJIE_EMPTY;
+const ruijieListeners = new Set<(s: RuijieState) => void>();
+let ruijieTimer: ReturnType<typeof setTimeout> | null = null;
+let ruijieInFlight = false;
+let ruijieFailures = 0;
+function ruijiePoll() {
+  if (ruijieInFlight || ruijieListeners.size === 0) return;
+  ruijieInFlight = true;
+  httpGet<RuijieStatus>("/api/v1/ruijie/status", { timeoutMs: 4000 })
+    .then((d) => {
+      ruijieFailures = 0;
+      if (d.ok) {
+        ruijieState = { clients: ruijieToClients(d.terminals, d.meshAps ?? []), wans: d.wans ?? [], terminals: d.terminals, meshAps: d.meshAps ?? [], ports: d.ports ?? [], dualWan: d.dualWan ?? null };
+        ruijieListeners.forEach((fn) => fn(ruijieState));
+      }
+    })
+    .catch(() => { ruijieFailures = Math.min(ruijieFailures + 1, 4); })
+    .finally(() => {
+      ruijieInFlight = false;
+      if (ruijieListeners.size > 0) {
+        ruijieTimer = setTimeout(ruijiePoll, ruijieFailures ? 1000 * 2 ** ruijieFailures : 1000);
+      }
+    });
+}
+export function useRuijieStatus(): RuijieState {
+  const [state, setState] = useState<RuijieState>(ruijieState);
   useEffect(() => {
-    let alive = true;
-    const load = () => {
-      httpGet<RuijieStatus>("/api/v1/ruijie/status")
-        .then((d) => {
-          if (!alive) return;
-          setState(d.ok ? { clients: ruijieToClients(d.terminals, d.meshAps ?? []), wans: d.wans ?? [], terminals: d.terminals, meshAps: d.meshAps ?? [], ports: d.ports ?? [], dualWan: d.dualWan ?? null } : empty);
-        })
-        .catch(() => alive && setState(empty));
-    };
-    load();
-    const t = setInterval(load, 1000);
+    ruijieListeners.add(setState);
+    if (!ruijieInFlight && !ruijieTimer) ruijiePoll();
+    else if (ruijieState !== RUIJIE_EMPTY) setState(ruijieState);
     return () => {
-      alive = false;
-      clearInterval(t);
+      ruijieListeners.delete(setState);
+      if (ruijieListeners.size === 0 && ruijieTimer) { clearTimeout(ruijieTimer); ruijieTimer = null; }
     };
   }, []);
   return state;

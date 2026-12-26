@@ -642,6 +642,7 @@ export function TimelineView({ mac, onSelectMac, onSelectClient, onBack }: {
         <div className="flex flex-col items-center gap-2 pt-16 text-[length:var(--u5-fs-base)] text-[var(--u5-ink-3)]">
           <IconClock size={22} />
           <span>{tr("{0} 以来没有相关事件", dayLabel(dayStart(t.from)))}</span>
+          {filter !== "all" && <button type="button" className="u5-btn u5-btn-secondary" onClick={() => setFilter("all")}>{tr("查看全部事件")}</button>}
         </div>
       )}
       {footer}
@@ -658,7 +659,7 @@ export function TimelineView({ mac, onSelectMac, onSelectClient, onBack }: {
               key={f.id}
               type="button"
               aria-pressed={filter === f.id}
-              onClick={() => setFilter(f.id)}
+              onClick={(e) => { setFilter(f.id); e.currentTarget.blur(); }}
               className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-[var(--u5-r-ctrl)] px-2.5 text-[length:var(--u5-fs-sm)] ${
                 filter === f.id ? "bg-[var(--u5-selected)] font-medium text-[var(--u5-blue)]" : "bg-[var(--u5-surface)] font-medium text-[var(--u5-ink-2)]"
               }`}
@@ -689,7 +690,7 @@ export function TimelineView({ mac, onSelectMac, onSelectClient, onBack }: {
       <aside className="flex w-[184px] shrink-0 flex-col gap-4 border-r border-[var(--u5-border)] bg-[var(--u5-surface)] p-4 lg:w-[224px]">
         <div className="flex shrink-0 flex-col gap-0.5" role="group" aria-label={tr("事件类型")}>
           {FILTERS.map((f) => (
-            <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)} className={`u5-side-item ${filter === f.id ? "active" : ""}`}>
+            <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={(e) => { setFilter(f.id); e.currentTarget.blur(); }} className={`u5-side-item ${filter === f.id ? "active" : ""}`}>
               <f.icon size={15} strokeWidth={1.8} />
               <span className="truncate">{f.label}</span>
               <span className="u5-mono ml-auto opacity-75">{counts[f.id] ?? 0}</span>

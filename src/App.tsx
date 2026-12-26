@@ -312,6 +312,14 @@ export function App() {
   const { route, routeKey, navigate, selectModule, selectTab, openClient, closeClient, closeSettingsSection, openDevicePolicy, openTimeline } = useRouter();
   const { liveReady, liveOffline, live, pausedForSpeed, freshness } = useTelemetryControl();
   const [flowInitialQuery, setFlowInitialQuery] = useState("");
+  const [pendingModule, setPendingModule] = useState<V5Module | null>(null);
+  const selectModuleWithFeedback = useCallback((mod: V5Module, tab?: string) => {
+    if (mod !== route.module) {
+      setPendingModule(mod);
+      void MODULE_PRELOADERS[mod]().catch(() => {}).finally(() => setPendingModule((cur) => (cur === mod ? null : cur)));
+    }
+    selectModule(mod, tab);
+  }, [route.module, selectModule]);
 
   const activeModule = route.module;
   const { themePref, setThemePref, dark, toggleTheme } = useTheme();
@@ -335,13 +343,9 @@ export function App() {
       }
     };
     void preload();
-    // Preload other modules idle so route switches don't wait on chunk fetch.
-    const idle = window.setTimeout(() => {
-      for (const [mod, load] of Object.entries(MODULE_PRELOADERS)) {
-        if (mod !== activeModule) void load().catch(() => {});
-      }
-    }, 800);
-    return () => window.clearTimeout(idle);
+    // Do NOT preload every module: parallel chunk fetches saturate the
+    // browser's per-host connections and queue behind 1s API polling,
+    // which left the previous module on screen for tens of seconds.
   }, [authState, activeModule]);
 
   const goToSearchTarget = useCallback(
@@ -432,7 +436,7 @@ export function App() {
     <>
       <UniFiShell
         activeModule={activeModule}
-        onSelectModule={(mod) => selectModule(mod)}
+        onSelectModule={(mod) => selectModuleWithFeedback(mod)}
         tabs={MODULE_TABS[activeModule]}
         activeTab={MODULE_TABS[activeModule].length === 1 ? MODULE_TABS[activeModule][0].id : route.tab}
         onSelectTab={(tab) => selectTab(tab)}
@@ -470,6 +474,7 @@ export function App() {
                   className="flex min-h-0 min-w-0 flex-1 flex-col"
                 >
                   <ActiveModuleView
+                    key={activeModule}
                     route={route}
                     liveActive={liveActive}
                     flowInitialQuery={flowInitialQuery}
@@ -492,6 +497,13 @@ export function App() {
                   />
                 </div>
               </Suspense>
+              {pendingModule && (
+                <div className="pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center" role="status" aria-busy="true">
+                  <span className="inline-flex items-center gap-2 rounded-full bg-[var(--u5-surface)] px-3 py-1.5 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-2)] shadow">
+                    <StatusPulseDot tone="green" pulse />{tr("正在打开 {0}…", MODULE_TABS[pendingModule][0].label)}
+                  </span>
+                </div>
+              )}
             </ErrorBoundary>
           </LiveRefresh.Provider>
         )}
