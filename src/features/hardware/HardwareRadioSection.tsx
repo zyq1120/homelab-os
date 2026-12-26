@@ -17,7 +17,7 @@ import {
   wifiSignalLabel,
   wifiSignalTextClass,
 } from "../../lib/signalTone";
-import { HardwareGlyph } from "../../components/HardwareGlyph";
+import { HardwareGlyph, clientGlyphKind } from "../../components/HardwareGlyph";
 import {
   CapsuleSeg,
   DualAreaChart,
@@ -131,7 +131,7 @@ function RadioClientsList({
               <details key={c.id} className="group text-[length:var(--u5-fs-sm)]">
                 <summary className="flex cursor-pointer list-none items-center gap-3 py-3">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--u5-r-ctrl)] bg-[var(--u5-subtle)]">
-                    <HardwareGlyph kind={c.kind} size="sm" />
+                    <HardwareGlyph kind={clientGlyphKind(c)} size="sm" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[length:var(--u5-fs-md)] font-medium text-[var(--u5-ink)]">{c.alias || c.name}</div>
@@ -205,7 +205,7 @@ function RadioClientsList({
                     <tr key={c.id} onClick={() => onSelectClient(c.id)} className="cursor-pointer">
                       <td>
                         <div className="flex items-center gap-2.5">
-                          <HardwareGlyph kind={c.kind} size="xs" />
+                          <HardwareGlyph kind={clientGlyphKind(c)} size="xs" />
                           <div className="min-w-0">
                             <div className="truncate font-medium text-[var(--u5-ink)]">{c.alias || c.name}</div>
                             <div className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{c.ip}</div>
@@ -683,7 +683,7 @@ export function HardwareRadioSection({
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
                         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--u5-r-ctrl)] bg-[var(--u5-subtle)]">
-                          <HardwareGlyph kind={c.kind} size="xs" />
+                          <HardwareGlyph kind={clientGlyphKind(c)} size="xs" />
                         </span>
                         <span className="truncate text-[length:var(--u5-fs-base)] font-medium text-[var(--u5-ink)]">{c.alias || c.name}</span>
                       </span>

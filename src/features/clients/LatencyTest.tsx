@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { ClientDevice, NetworkSnapshot } from "../../types/network";
 import { runLivePing } from "../../engine/liveAdapter";
 import { useDeferPageUpdate } from "../../engine/pageUpdate.ts";
-import { HardwareGlyph } from "../../components/HardwareGlyph";
+import { HardwareGlyph, clientGlyphKind } from "../../components/HardwareGlyph";
 import { IspCarrierLogo } from "../../components/IspCarrierLogo";
 import { CenteredModal, ModalHeader } from "../../components/v5/UniFiPrimitives";
 import { summarizeLatency } from "./latencyStats";
@@ -134,7 +134,7 @@ function LatencyDialog({ client, snap, onClose }: { client: ClientDevice; snap: 
           </HopNode>
           <Hop label={deviceHop} dashed={client.band !== "wired"} />
           <HopNode label={client.alias || client.name}>
-            <HardwareGlyph kind={client.kind} size="sm" />
+            <HardwareGlyph kind={clientGlyphKind(client)} size="sm" />
           </HopNode>
         </div>
 

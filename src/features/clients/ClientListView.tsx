@@ -6,7 +6,7 @@ import {
   IconSearch as Search,
 } from "../../components/v5/KubaiIcons";
 import type { ApRadioNode, ClientDevice, NetworkSnapshot } from "../../types/network";
-import { HardwareGlyph } from "../../components/HardwareGlyph";
+import { HardwareGlyph, clientGlyphKind } from "../../components/HardwareGlyph";
 import { deviceControlState, type ControlStatus } from "../../components/control/controlModel";
 import { wifiSignalTextClass } from "../../lib/signalTone";
 import { CapsuleSeg, InlineSparkline, MobileGlassHeader, OutlineSeg, SignalBars, fmtCompactRate, fmtGb } from "../../components/v5/UniFiPrimitives";
@@ -133,7 +133,7 @@ function ClientTableRow({
     <tr onClick={onSelect} className={`clickable ${isSelected ? "bg-[var(--u5-selected)]" : ""}`}>
       <td>
         <div className="flex min-w-0 items-center gap-2.5">
-          <HardwareGlyph kind={c.kind} size="sm" />
+          <HardwareGlyph kind={clientGlyphKind(c)} size="sm" />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 font-medium text-[var(--u5-ink)]">
               <span className={`truncate ${c.online ? "" : "text-[var(--u5-ink-3)]"}`}>{displayName}</span>
@@ -310,7 +310,7 @@ function ClientMobileRow({
           c.online ? "" : "opacity-55"
         }`}
       >
-        <HardwareGlyph kind={c.kind} size="sm" />
+        <HardwareGlyph kind={clientGlyphKind(c)} size="sm" />
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 text-[length:var(--u5-fs-md)] font-medium text-[var(--u5-ink)]">

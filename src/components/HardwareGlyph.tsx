@@ -29,6 +29,14 @@ export function zteApGlyphKind(
   return null;
 }
 
+/** Topology model for a client row: model-specific glyph when the name/model
+ * identifies a known router/AP, otherwise the generic device kind. */
+export function clientGlyphKind(c: {
+  name?: string; alias?: string; hostname?: string; model?: string; kind: DeviceKind;
+}): GlyphKind {
+  return zteApGlyphKind(`${c.name ?? ""} ${c.alias ?? ""} ${c.hostname ?? ""} ${c.model ?? ""}`) ?? c.kind;
+}
+
 /**
  * 1:1 device models: every model is drawn in millimetre coordinates and
  * rendered at one shared px/mm scale, so the four devices keep their real

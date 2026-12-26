@@ -1,7 +1,7 @@
 import { tr } from "../../i18n/index.ts";
 import { IconChevronRight as ChevronRight } from "../../components/v5/KubaiIcons";
 import type { ClientDevice, NetworkSnapshot } from "../../types/network";
-import { HardwareGlyph } from "../../components/HardwareGlyph";
+import { HardwareGlyph, clientGlyphKind } from "../../components/HardwareGlyph";
 import { CapsuleSeg, WifiSignalRuler, fmtCompactRate } from "../../components/v5/UniFiPrimitives";
 import { wifiSignalTextClass } from "../../lib/signalTone";
 
@@ -276,7 +276,7 @@ export function OverviewClientsSection({
                   title={`${baseName} (${accessTag} / ${c.ip})`}
                 >
                   <div className="flex h-10 w-10 items-center justify-center rounded-[var(--u5-r-ctrl)] bg-[var(--u5-subtle)] p-1.5 transition-transform group-hover:scale-105">
-                    <HardwareGlyph kind={c.kind} size="sm" />
+                    <HardwareGlyph kind={clientGlyphKind(c)} size="sm" />
                   </div>
                   <span className="max-w-full truncate text-[length:var(--u5-fs-sm)] text-[var(--u5-ink)]">
                     {displayName}
@@ -467,7 +467,7 @@ export function OverviewClientsSection({
                 <tr key={c.id} onClick={() => onOpenClientDetail(c.id)} className="cursor-pointer">
                   <td className="py-2">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <HardwareGlyph kind={c.kind} size="xs" />
+                      <HardwareGlyph kind={clientGlyphKind(c)} size="xs" />
                       <span className="truncate font-medium text-[var(--u5-ink)]">{baseName}</span>
                       {isDup && (
                         <span className="u5-badge bg-[var(--u5-subtle)] text-[var(--u5-ink-2)]">
@@ -546,7 +546,7 @@ export function MobileActiveClientsSection({
               className="flex min-h-[54px] w-full items-center gap-3 px-4 py-2.5 text-left active:bg-[var(--u5-hover)]"
             >
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--u5-r-ctrl)] bg-[var(--u5-subtle)]">
-                <HardwareGlyph kind={c.kind} size="xs" />
+                <HardwareGlyph kind={clientGlyphKind(c)} size="xs" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[length:var(--u5-fs-md)] font-medium text-[var(--u5-ink)]">{c.alias || c.name}</div>

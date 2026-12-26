@@ -12,7 +12,7 @@ import type { ApRadioNode, ClientDevice, NetworkSnapshot } from "../../types/net
 import { formatClientRate } from "../../engine/formatters";
 import { wifiSignalTextClass } from "../../lib/signalTone";
 import { IspCarrierLogo } from "../IspCarrierLogo";
-import { HardwareGlyph, zteApGlyphKind } from "../HardwareGlyph";
+import { HardwareGlyph, clientGlyphKind, zteApGlyphKind } from "../HardwareGlyph";
 import { TopologyCanvasView } from "../../features/topology/TopologyCanvasView";
 import { formatCompactApLabel } from "../../features/topology/floorplan/floorplanCalc";
 import {
@@ -105,7 +105,7 @@ function MobileClientList({
             className="flex min-h-[48px] w-full items-center gap-2.5 px-3.5 py-2 text-left transition-colors active:bg-[var(--u5-hover)]"
           >
             <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--u5-r-xs)] bg-[var(--u5-subtle)]">
-              <HardwareGlyph kind={c.kind} size="xs" />
+              <HardwareGlyph kind={clientGlyphKind(c)} size="xs" />
             </div>
             <div className="min-w-0 flex-1">
               <div className="truncate text-[length:var(--u5-fs-sm)] font-medium text-[var(--u5-ink)]">

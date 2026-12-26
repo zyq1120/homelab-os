@@ -86,7 +86,7 @@ export function ruijieToClients(terminals: RuijieTerminal[], meshAps: MeshAP[] =
       id: `ruijie-${t.mac || t.ip}`,
       name: t.label || t.name,
       hostname: t.name,
-      model: t.vendor ?? "",
+      model: meshChild?.model || (t.kind === "router-ap" && apHosts.has(t.ip) ? "ZXHN E2633" : t.vendor ?? ""),
       mac: t.mac,
       ip: t.ip,
       fixedIp: false,

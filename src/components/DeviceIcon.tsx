@@ -1,21 +1,22 @@
-import { HardwareGlyph, type GlyphKind } from "./HardwareGlyph";
+import { HardwareGlyph, clientGlyphKind, zteApGlyphKind, type GlyphKind } from "./HardwareGlyph";
 import { IconLaptop } from "./v5/KubaiIcons";
 import { inferDeviceKind } from "../engine/normalize/clientsAndPorts";
 import { useTelemetrySlice, type TelemetryState } from "../store/telemetryStore";
 import type { ClientDevice, DeviceKind } from "../types/network";
 
-const indexes = new WeakMap<readonly ClientDevice[], Map<string, DeviceKind>>();
+const indexes = new WeakMap<readonly ClientDevice[], Map<string, GlyphKind>>();
 
 /** Kinds by MAC, address and name, built once per client list. */
-function kindIndex(clients: readonly ClientDevice[]): Map<string, DeviceKind> {
+function kindIndex(clients: readonly ClientDevice[]): Map<string, GlyphKind> {
   let index = indexes.get(clients);
   if (!index) {
     index = new Map();
     for (const c of clients) {
-      if (c.name) index.set(c.name, c.kind);
-      if (c.alias) index.set(c.alias, c.kind);
-      if (c.ip) index.set(c.ip, c.kind);
-      if (c.mac) index.set(c.mac.toUpperCase(), c.kind);
+      const glyph = clientGlyphKind(c);
+      if (c.name) index.set(c.name, glyph);
+      if (c.alias) index.set(c.alias, glyph);
+      if (c.ip) index.set(c.ip, glyph);
+      if (c.mac) index.set(c.mac.toUpperCase(), glyph);
     }
     indexes.set(clients, index);
   }
@@ -52,7 +53,7 @@ export function DeviceIcon({ kind, mac = "", ip = "", name = "", size = 22, dim 
     const index = kindIndex(s.snap.clients);
     return index.get(mac.toUpperCase()) ?? index.get(ip) ?? index.get(name) ?? (isRouter(ip, name, s.snap.router) ? "gateway" : undefined);
   });
-  const shown = known ?? namedKind(name, mac, ip);
+  const shown = zteApGlyphKind(name) ?? known ?? namedKind(name, mac, ip);
   return (
     <span
       aria-hidden="true"
