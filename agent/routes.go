@@ -37,6 +37,7 @@ func (a *Agent) registerRoutes(mux *http.ServeMux) {
 	(devicesRoutes{a}).register(mux)
 	(ruijieRoutes{a}).register(mux)
 	(featuresRoutes{a}).register(mux)
+	a.registerMeshAPRoutes(mux)
 	(systemRoutes{a}).register(mux)
 	(gatewayOpsRoutes{deps: agentGatewayDeps{a}}).register(mux)
 	(monitoringRoutes{a}).register(mux)

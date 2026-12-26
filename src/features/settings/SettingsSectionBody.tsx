@@ -20,6 +20,7 @@ import { AuditLogPanel } from "../../components/tools/AuditLogPanel";
 import { ExposurePanel } from "../../components/gateway/ExposurePanel";
 import { NotifyPanel } from "../../components/gateway/NotifyPanel";
 import { GatewayInfoPanel } from "../../components/gateway/GatewayInfoPanel";
+import { MeshAPPanel } from "../../components/gateway/MeshAPPanel";
 import { Features347Panel } from "../../components/gateway/Features347Panel";
 import { DhcpLedgerPanel } from "../../components/gateway/DhcpLedgerPanel";
 import { WanEventsPanel } from "../../components/gateway/WanEventsPanel";
@@ -281,6 +282,7 @@ export function SettingsSectionBody({
   };
 
   if (active === "info") return <GatewayInfoPanel snap={snap} />;
+  if (active === "mesh") return <MeshAPPanel />;
 
   if (active === "firewall") {
     return <FirewallZoneSection snap={snap} onSelectSection={onSelectSection} />;

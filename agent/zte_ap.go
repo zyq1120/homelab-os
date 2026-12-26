@@ -324,7 +324,11 @@ func (a *Agent) zteChildStations(ctx context.Context, helper, iface, ssid string
 	for _, ch := range a.siteConfig().ZteAP.MeshChildren {
 		host := strings.TrimSpace(ch.Host)
 		passFile := strings.TrimSpace(ch.WebPasswordFile)
-		if host == "" || passFile == "" {
+		if passFile == "" && host != "" {
+			// Settings-page saved password (mesh-aps save endpoint).
+			passFile = "zte-" + strings.ReplaceAll(host, ".", "-") + ".pass"
+		}
+		if host == "" || !meshAPAutoCollect(host) {
 			continue
 		}
 		if !filepath.IsAbs(passFile) {
@@ -337,7 +341,7 @@ func (a *Agent) zteChildStations(ctx context.Context, helper, iface, ssid string
 		cmds := []string{"cat /proc/kmsg & sleep 1; iwpriv wlan0 show stainfo; sleep 1; kill $(pidof cat); echo stainfo-done"}
 		out, err := telnetSession(ctx, host, "root", "Zte521", cmds)
 		if err != nil || !strings.Contains(out, "stainfo-done") {
-			user, pass, herr := refreshTempCreds(ctx, helper, host, ch.WebUser, passFile, iface)
+			user, pass, herr := refreshTempCreds(ctx, helper, host, meshAPWebUser(host, ch.WebUser), passFile, iface)
 			if herr != nil {
 				continue
 			}
