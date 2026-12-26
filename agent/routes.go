@@ -51,6 +51,7 @@ func (a *Agent) registerRoutes(mux *http.ServeMux) {
 	(hwBridge{a}).registerBluetooth(mux)
 	a.registerBluetoothScan(mux)
 	a.registerMonitorProbe(mux)
+	a.registerCameraStream(mux)
 	(policy6Routes{deps: agentPolicyDeps{a}}).register(mux)
 	(floorplanRoutes{a}).register(mux)
 	(servicesRoutes{a}).register(mux)

@@ -25,6 +25,7 @@ import type { AuditWindow } from "./useClientLogs";
 import { mergeRuijieClients, useRuijieStatus, withZteApNode, type RuijieTerminal } from "./ruijie";
 import { HardwareGlyph, clientGlyphKind } from "../../components/HardwareGlyph";
 import { postJSON } from "../../components/tools/toolsApi";
+import { CameraLiveSection, isRtspCamera } from "./CameraLiveSection";
 
 // Router-class devices (Ruijie gateway, Mesh main/sub APs) carry far
 // more measurable state than ordinary terminals: role, radios, station
@@ -871,6 +872,8 @@ export function ClientDetailView({
               onModalTabChange={onModalTabChange}
             />
           </div>
+
+          {isRtspCamera(client) && <CameraLiveSection client={client} />}
 
           <ClientGovernanceSection
             client={client}
