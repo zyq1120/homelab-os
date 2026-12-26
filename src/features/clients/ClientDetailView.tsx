@@ -44,18 +44,18 @@ function SignalBar({ rssi }: { rssi: number | null }) {
 // physical ports annotated from measured data. WAN/WAN1 rates come from
 // eWeb flow interface_info; LAN1/LAN2 peers and aggregate rates come from
 // the eWeb terminal list port field (LAN1 = R5C collection NIC, LAN2 =
-// ZTE Mesh main AP with every downstream terminal behind it). eWeb has no
-// port-status API, so negotiated speed is only shown where the R5C side
-// measures it, and an empty LAN port is "no terminals / status unknown",
-// never invented as down.
+// ZTE Mesh main AP with every downstream terminal behind it). Dialed WAN
+// address and per-port link state/speed come from eWeb devSta port_status
+// (panel: LAN0/LAN1/LAN2/LAN3-WAN1/WAN).
 function RuijieGatewaySection({ client, snap }: { client: ClientDevice; snap: NetworkSnapshot }) {
-  const { terminals, meshAps, wans } = useRuijieStatus();
+  const { terminals, meshAps, wans, ports: panelPorts } = useRuijieStatus();
   const wan = wans.find((w) => w.id === "wan");
   const wan1 = wans.find((w) => w.id === "wan1");
   const byPort = (port: string) => terminals.filter((t) => (t.port || "").toUpperCase() === port);
   const lan1 = byPort("LAN1");
   const lan2 = byPort("LAN2");
-  const lan3 = byPort("LAN3");
+  const lan0 = panelPorts.find((pt) => pt.panelName === "LAN0");
+  const panelSpeed = (panel: string) => { const pt = panelPorts.find((x) => x.panelName === panel); return pt?.speedMbps ? `${pt.speedMbps >= 1000 ? `${pt.speedMbps / 1000}G` : `${pt.speedMbps}M`} ${tr("协商")}` : ""; };
   const agg = (list: RuijieTerminal[]) => ({
     up: list.reduce((a, t) => a + t.upBps, 0) / 1e6,
     down: list.reduce((a, t) => a + t.downBps, 0) / 1e6,
@@ -75,33 +75,33 @@ function RuijieGatewaySection({ client, snap }: { client: ClientDevice; snap: Ne
   }> = [
     {
       id: "WAN", role: tr("移动 WAN"), tone: "var(--u5-blue)",
-      peer: tr("移动宽带 PPPoE"), detail: tr("双 WAN 负载均衡 1:1 · IP 未采集"),
+      peer: tr("移动宽带 PPPoE"), detail: wan?.ip ? `${wan.ip} · ${tr("双 WAN 负载均衡 1:1")}` : tr("双 WAN 负载均衡 1:1 · IP 未采集"),
       up: wan ? wan.upBps / 1e6 : undefined, down: wan ? wan.downBps / 1e6 : undefined,
-      active: Boolean(wan),
+      negotiated: panelSpeed("WAN"), active: wan?.status ? wan.status === "on" : Boolean(wan),
     },
     {
       id: "WAN1", role: tr("经 R5C 线路"), tone: "var(--u5-blue)",
-      peer: tr("R5C 主路由 LAN"), detail: client.ip || "—",
+      peer: tr("R5C 主路由 LAN"), detail: wan1?.ip || client.ip || "—",
       up: wan1 ? wan1.upBps / 1e6 : undefined, down: wan1 ? wan1.downBps / 1e6 : undefined,
-      negotiated: r5cSpeedFor(client.ip), active: Boolean(wan1),
+      negotiated: panelSpeed("LAN3/WAN1") || r5cSpeedFor(client.ip), active: wan1?.status ? wan1.status === "on" : Boolean(wan1),
     },
     {
       id: "LAN1", role: tr("采集口"), tone: "var(--u5-ok)",
       peer: lan1.length ? tr("R5C USB 网卡 eth2") : tr("无终端"),
       detail: lan1.map((t) => t.ip).join(" / ") || "—",
-      ...agg(lan1), negotiated: lan1[0] ? r5cSpeedFor(lan1[0].ip) : "", active: lan1.length > 0,
+      ...agg(lan1), negotiated: panelSpeed("LAN1") || (lan1[0] ? r5cSpeedFor(lan1[0].ip) : ""), active: lan1.length > 0,
     },
     {
       id: "LAN2", role: tr("下级网络"), tone: "var(--u5-ok)",
       peer: mainApHost ? `${tr("中兴 Mesh 主 AP")} ${mainApHost}` : tr("下级终端"),
       detail: `${lan2.length} ${tr("台终端")}${subAps ? ` · ${tr("子 AP")} ${subAps} ${tr("台")}` : ""}`,
-      ...agg(lan2), active: lan2.length > 0,
+      ...agg(lan2), negotiated: panelSpeed("LAN2"), active: lan2.length > 0,
     },
     {
-      id: "LAN3", role: tr("空闲口"), tone: "var(--u5-ink-3)",
-      peer: lan3.length ? `${lan3.length} ${tr("台终端")}` : tr("无终端"),
-      detail: tr("eWeb 无端口状态，链路未知"),
-      ...(lan3.length ? agg(lan3) : {}), active: lan3.length > 0,
+      id: "LAN0", role: tr("空闲口"), tone: "var(--u5-ink-3)",
+      peer: lan0?.status === "on" ? tr("链路已连接") : tr("无终端"),
+      detail: lan0 ? (lan0.status === "on" ? tr("eWeb 端口状态 on") : tr("eWeb 端口状态 off，未接线")) : tr("端口状态未采集"),
+      negotiated: panelSpeed("LAN0"), active: lan0?.status === "on",
     },
   ];
   const metrics = [
@@ -114,7 +114,8 @@ function RuijieGatewaySection({ client, snap }: { client: ClientDevice; snap: Ne
     { title: tr("身份"), rows: [
       [tr("型号"), "EG105G-V2"],
       ["LAN " + tr("网关"), "192.168.110.1"],
-      ["WAN1 IP", client.ip || "—"],
+      [tr("移动 WAN IP"), wan?.ip || "—"],
+      ["WAN1 IP", wan1?.ip || client.ip || "—"],
       ["MAC " + tr("地址"), client.mac || "—"],
       [tr("在线状态"), client.online ? tr("在线") : tr("离线")],
     ]},

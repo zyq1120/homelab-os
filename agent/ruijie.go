@@ -56,10 +56,26 @@ type ruijieTerminal struct {
 }
 
 type ruijieWAN struct {
-	ID      string `json:"id"`
-	Label   string `json:"label"`
-	UpBps   int64  `json:"upBps"`
-	DownBps int64  `json:"downBps"`
+	ID        string `json:"id"`
+	Label     string `json:"label"`
+	IP        string `json:"ip,omitempty"`
+	Status    string `json:"status,omitempty"`
+	SpeedMbps int64  `json:"speedMbps,omitempty"`
+	Duplex    string `json:"duplex,omitempty"`
+	UpBps     int64  `json:"upBps"`
+	DownBps   int64  `json:"downBps"`
+}
+
+// ruijiePort is one physical panel port from eWeb devSta port_status:
+// the only module that reports the dialed PPPoE WAN address (the network
+// config module holds no ipaddr for PPPoE, flow only rates).
+type ruijiePort struct {
+	Name      string `json:"name"`
+	PanelName string `json:"panelName"`
+	IP        string `json:"ip,omitempty"`
+	Status    string `json:"status"`
+	SpeedMbps int64  `json:"speedMbps,omitempty"`
+	Duplex    string `json:"duplex,omitempty"`
 }
 
 type ruijieStatus struct {
@@ -69,6 +85,7 @@ type ruijieStatus struct {
 	UpdatedAt  int64            `json:"updatedAt,omitempty"`
 	Terminals  []ruijieTerminal `json:"terminals"`
 	WANs       []ruijieWAN      `json:"wans"`
+	Ports      []ruijiePort     `json:"ports,omitempty"`
 	MeshAPs    []meshAP         `json:"meshAps,omitempty"`
 }
 
@@ -241,6 +258,7 @@ func (c *ruijieClient) fetchLocked(ctx context.Context) (*ruijieStatus, error) {
 	modules := []map[string]any{
 		{"method": "devSta.get", "params": map[string]any{"module": "user_list", "data": map[string]any{"devType": "all", "dataType": "timely"}}},
 		{"method": "devSta.get", "params": map[string]any{"module": "flow", "data": map[string]any{"func": "interface_info"}}},
+		{"method": "devSta.get", "params": map[string]any{"module": "port_status", "data": map[string]any{}}},
 	}
 	data, err := c.cmdArrLocked(ctx, modules)
 	if errors.Is(err, errRuijieAuth) {
@@ -295,6 +313,9 @@ func (c *ruijieClient) fetchLocked(ctx context.Context) (*ruijieStatus, error) {
 	sort.Slice(st.Terminals, func(i, j int) bool {
 		return st.Terminals[i].DownBps+st.Terminals[i].UpBps > st.Terminals[j].DownBps+st.Terminals[j].UpBps
 	})
+	if len(data) > 2 {
+		st.Ports = parseRuijiePorts(data[2])
+	}
 	if len(data) > 1 {
 		var flow struct {
 			Data map[string]struct {
@@ -312,7 +333,37 @@ func (c *ruijieClient) fetchLocked(ctx context.Context) (*ruijieStatus, error) {
 			}
 		}
 	}
+	for i := range st.WANs {
+		for _, pt := range st.Ports {
+			if strings.EqualFold(pt.Name, st.WANs[i].ID) {
+				st.WANs[i].IP, st.WANs[i].Status = pt.IP, pt.Status
+				st.WANs[i].SpeedMbps, st.WANs[i].Duplex = pt.SpeedMbps, pt.Duplex
+			}
+		}
+	}
 	return st, nil
+}
+
+func parseRuijiePorts(raw json.RawMessage) []ruijiePort {
+	var out struct {
+		List []struct {
+			Name      string `json:"name"`
+			PanelName string `json:"panel_name"`
+			IPAddr    string `json:"ipaddr"`
+			Status    string `json:"status"`
+			Speed     string `json:"speed"`
+			Duplex    string `json:"duplex"`
+		} `json:"List"`
+	}
+	if json.Unmarshal(raw, &out) != nil {
+		return nil
+	}
+	ports := make([]ruijiePort, 0, len(out.List))
+	for _, p := range out.List {
+		ports = append(ports, ruijiePort{Name: p.Name, PanelName: p.PanelName, IP: p.IPAddr,
+			Status: p.Status, SpeedMbps: parseRuijieInt(p.Speed), Duplex: p.Duplex})
+	}
+	return ports
 }
 
 func (a *Agent) ruijieStatus(ctx context.Context) *ruijieStatus {
@@ -379,4 +430,3 @@ func isRuijieIPName(name string) bool {
 	}
 	return true
 }
-

@@ -81,7 +81,7 @@ export function GatewayInfoPanel({ snap }: { snap: NetworkSnapshot }) {
         <Row k="IPv6 前缀" v={r.wanAddress?.ipv6Prefix || "—"} />
         <Row k="签约带宽" v={r.contractDownMbps ? `↓${Math.round(r.contractDownMbps)} / ↑${Math.round(r.contractUpMbps ?? 0)} Mbps` : "未知"} />
         {ruijie.wans.map((w) => (
-          <Row key={w.id} k={`锐捷 ${w.label}`} v={`↓${fmtRate(w.downBps)} ↑${fmtRate(w.upBps)}`} />
+          <Row key={w.id} k={`锐捷 ${w.label}`} v={`${w.ip ? `${w.ip} · ` : ""}↓${fmtRate(w.downBps)} ↑${fmtRate(w.upBps)}`} />
         ))}
         <Row k="代理模式" v={snap.mihomo.online ? `${snap.mihomo.mode} · ${snap.mihomo.version}` : "离线"} />
         <Row k="代理连接" v={snap.mihomo.activeConnections ?? "—"} />

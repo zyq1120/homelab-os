@@ -37,7 +37,10 @@ func TestRuijieRatesPassThroughBps(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"data":[` +
 			`{"list":[{"mac":"02:00:00:00:01:01","userIp":"198.51.100.19","name":"MiAiSoundbox-LX06","flowUp":"6830","flowDown":"42613","connectType":"wire"}]},` +
-			`{"data":{"wan":{"up":"4677","down":"3066"},"wan1":{"up":"2216","down":"1509"}}}]}`))
+			`{"data":{"wan":{"up":"4677","down":"3066"},"wan1":{"up":"2216","down":"1509"}}},` +
+			`{"count":"5","List":[{"name":"WAN","panel_name":"WAN","ipaddr":"100.73.1.2","status":"on","speed":"1000","duplex":"full"},` +
+			`{"name":"WAN1","panel_name":"LAN3/WAN1","ipaddr":"192.0.2.150","status":"on","speed":"1000","duplex":"full"},` +
+			`{"name":"LAN","panel_name":"LAN0","ipaddr":"192.0.2.1","status":"off","speed":"0","duplex":"NULL"}]}]}`))
 	}))
 	defer srv.Close()
 	c := &ruijieClient{base: srv.URL, sid: "test", http: srv.Client()}
@@ -51,5 +54,10 @@ func TestRuijieRatesPassThroughBps(t *testing.T) {
 	if len(st.WANs) != 2 || st.WANs[0].UpBps != 4677 || st.WANs[0].DownBps != 3066 ||
 		st.WANs[1].UpBps != 2216 || st.WANs[1].DownBps != 1509 {
 		t.Fatalf("wan rates scaled: %+v", st.WANs)
+	}
+	// Dialed PPPoE address and link state come from port_status.
+	if st.WANs[0].IP != "100.73.1.2" || st.WANs[0].Status != "on" || st.WANs[0].SpeedMbps != 1000 ||
+		st.WANs[1].IP != "192.0.2.150" || len(st.Ports) != 3 || st.Ports[2].Status != "off" {
+		t.Fatalf("port_status not merged: wans=%+v ports=%+v", st.WANs, st.Ports)
 	}
 }

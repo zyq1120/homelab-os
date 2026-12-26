@@ -25,7 +25,8 @@ export interface RuijieStatus {
   configured: boolean;
   error?: string;
   terminals: RuijieTerminal[];
-  wans: Array<{ id: string; label: string; upBps: number; downBps: number }>;
+  wans: RuijieWAN[];
+  ports?: RuijiePort[];
   meshAps?: MeshAP[];
 }
 
@@ -44,18 +45,19 @@ export interface MeshAP {
 // Downstream Ruijie terminals, collected by the agent from the gateway's
 // local eWeb API. They merge into the ordinary device list / topology as
 // regular terminals whose uplink is the Ruijie node; no special panel.
-export interface RuijieWAN { id: string; label: string; upBps: number; downBps: number }
-export function useRuijieStatus(): { clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[]; meshAps: MeshAP[] } {
-  const [state, setState] = useState<{ clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[]; meshAps: MeshAP[] }>({ clients: [], wans: [], terminals: [], meshAps: [] });
+export interface RuijieWAN { id: string; label: string; ip?: string; status?: string; speedMbps?: number; duplex?: string; upBps: number; downBps: number }
+export interface RuijiePort { name: string; panelName: string; ip?: string; status: string; speedMbps?: number; duplex?: string }
+export function useRuijieStatus(): { clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[]; meshAps: MeshAP[]; ports: RuijiePort[] } {
+  const [state, setState] = useState<{ clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[]; meshAps: MeshAP[]; ports: RuijiePort[] }>({ clients: [], wans: [], terminals: [], meshAps: [], ports: [] });
   useEffect(() => {
     let alive = true;
     const load = () => {
       httpGet<RuijieStatus>("/api/v1/ruijie/status")
         .then((d) => {
           if (!alive) return;
-          setState(d.ok ? { clients: ruijieToClients(d.terminals, d.meshAps ?? []), wans: d.wans ?? [], terminals: d.terminals, meshAps: d.meshAps ?? [] } : { clients: [], wans: [], terminals: [], meshAps: [] });
+          setState(d.ok ? { clients: ruijieToClients(d.terminals, d.meshAps ?? []), wans: d.wans ?? [], terminals: d.terminals, meshAps: d.meshAps ?? [], ports: d.ports ?? [] } : { clients: [], wans: [], terminals: [], meshAps: [], ports: [] });
         })
-        .catch(() => alive && setState({ clients: [], wans: [], terminals: [], meshAps: [] }));
+        .catch(() => alive && setState({ clients: [], wans: [], terminals: [], meshAps: [], ports: [] }));
     };
     load();
     const t = setInterval(load, 5000);
