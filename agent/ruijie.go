@@ -385,7 +385,7 @@ func (a *Agent) ruijieStatus(ctx context.Context) *ruijieStatus {
 	if c.base != base || c.passFile != passFile {
 		c.base, c.passFile, c.sid, c.cached = base, passFile, "", nil
 	}
-	if c.cached != nil && time.Since(c.cachedAt) < 4*time.Second {
+	if c.cached != nil && time.Since(c.cachedAt) < 2*time.Second {
 		return c.cached
 	}
 	if c.sid == "" {

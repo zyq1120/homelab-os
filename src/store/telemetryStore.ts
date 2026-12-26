@@ -222,7 +222,7 @@ class TelemetryStore {
         this.activeAbort?.abort();
         this.clearActive();
       },
-      2000,
+      1000,
       true,
     );
     this.stopLoop = stop;

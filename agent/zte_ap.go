@@ -260,10 +260,10 @@ func (a *Agent) zteStations(ctx context.Context) map[string]zteStation {
 	c := zteAPGlobal
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.cached != nil && time.Since(c.cachedAt) < 30*time.Second {
+	if c.cached != nil && time.Since(c.cachedAt) < 15*time.Second {
 		return c.cached
 	}
-	// Failure backoff: the Ruijie status cache expires every 4s, and
+	// Failure backoff: the Ruijie status cache expires every 2s, and
 	// re-running the factory helper that often risks locking the AP's
 	// login session. Retry at most every 30s, serving stale-or-nil.
 	if c.lastErr != "" && time.Since(c.lastTry) < 30*time.Second {
