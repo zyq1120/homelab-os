@@ -185,6 +185,7 @@ export function TopologyCanvasView({
 
       tubes.forEach((tube, i) => {
         const { width, dimmed } = links[i];
+        ctx.setLineDash(tube.edge.dashed || tube.edge.isWirelessMesh ? [7, 6] : []);
         const fade = dimmed ? 0.25 : 1;
         ctx.strokeStyle = colors.tube;
         traceTube(ctx, tube);
@@ -199,6 +200,7 @@ export function TopologyCanvasView({
           ctx.lineWidth = 2.5;
         }
         ctx.stroke();
+        ctx.setLineDash([]);
       });
 
       ctx.globalAlpha = colors.particleAlpha;

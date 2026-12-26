@@ -155,6 +155,11 @@ export function classifyDeviceCategory(c: Pick<ClientDevice, "kind" | "alias" | 
 }
 
 export function formatClientLinkTag(c: ClientDevice): string {
+  const sig = typeof c.signalDbm === "number" && c.signalDbm < 0 ? ` ${c.signalDbm} dBm` : "";
+  const base = formatClientLinkBase(c);
+  return base + sig;
+}
+function formatClientLinkBase(c: ClientDevice): string {
   if (c.band === "wired" || c.uplinkNodeId === "router") return tr("有线 ETH");
   if (c.ssid) {
     const bandSuffix = c.band === "5g" ? "5G" : c.band === "2.4g" ? "2.4G" : c.band === "iot" ? "IoT" : "";

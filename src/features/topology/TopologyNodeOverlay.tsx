@@ -124,7 +124,7 @@ export function TopologyNodeOverlay({
             <div
               style={{ left: node.x, top: node.y }}
               data-spot={spot ? (spot.nodes.has(node.id) ? "on" : "off") : undefined}
-              className="observe-spot-node absolute -translate-x-1/2 -translate-y-1/2"
+              className={`observe-spot-node absolute -translate-x-1/2 -translate-y-1/2 ${node.online ? "" : "opacity-45 grayscale"}`}
             >
               <button
                 type="button"
@@ -159,6 +159,7 @@ export function TopologyNodeOverlay({
                 {!isSsidNode && (
                   <span className="mt-1 max-w-[108px] md:max-w-[144px] truncate whitespace-nowrap text-[length:var(--u5-fs-sm)] font-semibold text-[var(--u5-ink)] group-hover:text-[var(--u5-blue)]">
                     {narrow ? node.title.replace("Internet (WAN)", "WAN") : node.title}
+                    <span className={`ml-1 inline-block h-1.5 w-1.5 rounded-full align-middle ${node.online ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-offline)]"}`} />
                   </span>
                 )}
                 {!isSsidNode && node.subtitle && (

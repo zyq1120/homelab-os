@@ -240,15 +240,16 @@ function MobileApBranchCard({
     .join(" / ");
   const rjWans = branch.ruijieWans ?? [];
   const subtitle = rjWans.length > 0
-    ? tr("双 WAN 1:1 · 中兴 AP 发射 WiFi · 终端归属未知")
+    ? tr("双 WAN 1:1 · 中兴 Mesh AP 发射 WiFi")
     : branch.isMesh
     ? meshMeta
       ? `Mesh ${meshMeta}`
       : branch.ap.backhaul || tr("无线 Mesh")
     : channelText || branch.ap.backhaul || tr("有线回程");
 
+  const indent = branch.ap.parentId ? "ml-5" : branch.ap.id === "zte-e2633-ap" ? "ml-2.5" : "";
   return (
-    <div className="relative">
+    <div className={`relative ${indent} ${branch.ap.online ? "" : "opacity-55"}`}>
       <span
         aria-hidden="true"
         className={`absolute -left-[13px] top-[27px] h-[6px] w-[6px] rounded-full ${
@@ -323,7 +324,7 @@ function MobileApBranchCard({
           />
         ) : (
           <div className="border-t border-[var(--u5-hairline)] px-3.5 py-2 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
-            {tr("当前暂无在线接入终端")}
+            {branch.ap.online ? tr("终端归属未知") : tr("离线 · 当前无响应")}
           </div>
         )}
       </div>

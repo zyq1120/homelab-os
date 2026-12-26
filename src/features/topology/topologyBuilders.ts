@@ -13,6 +13,7 @@ import {
 } from "./topologyTypes";
 
 interface ApBranchModel {
+  level: number;
   ap: ApRadioNode;
   clientId?: string;
   clients: ClientDevice[];
@@ -67,7 +68,9 @@ function partitionByApNodes(
     }
   }
 
-  const apBranches: ApBranchModel[] = apNodes.map((ap, idx) => {
+  const levelOf = (ap: ApRadioNode) => (ap.parentId ? 2 : ap.id === "zte-e2633-ap" ? 1 : 0);
+  const ordered = [...apNodes].sort((a, b) => levelOf(a) - levelOf(b));
+  const apBranches: ApBranchModel[] = ordered.map((ap, idx) => {
     const clients = clientsByAp.get(ap.id) ?? [];
     const buckets = buildBuckets(clients, groupBy).map((b) => ({
       ...b,
@@ -98,7 +101,7 @@ function partitionByApNodes(
       }
     }
     const isMesh = /mesh|无线/i.test(`${ap.model} ${ap.backhaul}`);
-    return { ap, clientId: matchedClient?.id, clients, buckets, ...rates, isMesh };
+    return { ap, level: levelOf(ap), clientId: matchedClient?.id, clients, buckets, ...rates, isMesh };
   });
 
   return { apBranches, directBuckets: buildBuckets(unassigned, groupBy) };
@@ -215,7 +218,7 @@ function makeApNode(branch: ApBranchModel, x: number, y: number): TopoNode {
     x,
     y,
     title: branch.ap.name || branch.ap.id,
-    subtitle: branch.ap.location || undefined,
+    subtitle: [branch.ap.ip, branch.ap.online ? "" : tr("离线")].filter(Boolean).join(" · ") || branch.ap.location || undefined,
     kind: branch.isMesh ? "mesh" : "ap",
     rxMbps: branch.rxMbps,
     txMbps: branch.txMbps,
@@ -274,9 +277,10 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
       : { pitch: groupBy === "type" ? 106 : 94, ssidGap: ssidGapH, apGap: narrow ? 8 : 46, wiredGap: ssidGapH, startCursor: padH + 18 },
   );
 
+  const maxLevelEarly = Math.max(0, ...apBranches.map((b) => b.level));
   const canvasWDesktop = isVertical ? (collapsed.gateway ? 680 : Math.max(820, Math.round(layout.cursor + 96))) : 0;
   const canvasHDesktop = isVertical
-    ? collapsed.gateway ? 360 : hasAp ? 790 : 640
+    ? collapsed.gateway ? 360 : hasAp ? 790 + maxLevelEarly * 118 : 640
     : collapsed.gateway ? 360 : Math.max(460, Math.round(layout.cursor + padH));
 
   const rootSpan = isVertical ? canvasWDesktop : canvasHDesktop;
@@ -342,11 +346,13 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
   outNodes.push(isp, gw);
   pushEdge("e-isp-gw", isp, gw, isVertical ? 34 : 30, isVertical ? 34 : 46, totalDown, totalUp);
 
+  const maxLevel = Math.max(0, ...apBranches.map((b) => b.level));
+  const levelStep = isVertical ? 118 : 150;
   const apDepth = isVertical ? 374 : 555;
-  const directSsidDepth = isVertical ? 374 : hasAp ? 795 : 590;
-  const apSsidDepth = isVertical ? 540 : 795;
-  const directLeafDepth = isVertical ? 560 : hasAp ? 1075 : 880;
-  const apLeafDepth = isVertical ? 716 : 1075;
+  const directSsidDepth = isVertical ? 374 : hasAp ? 795 + maxLevel * levelStep : 590;
+  const apSsidDepth = (isVertical ? 540 : 795) + maxLevel * levelStep;
+  const directLeafDepth = isVertical ? 560 : hasAp ? 1075 + maxLevel * levelStep : 880;
+  const apLeafDepth = (isVertical ? 716 : 1075) + maxLevel * levelStep;
   const gwOut = isVertical ? 52 : 56;
   const ssidIn = isVertical ? 26 : 84;
   const ssidOut = isVertical ? 38 : 84;
@@ -385,7 +391,7 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
     }
 
     for (const { branch, center, bucketLayouts } of layout.apLayouts) {
-      const apPos = pt(apDepth, center);
+      const apPos = pt(apDepth + branch.level * levelStep, center);
       const apNode = makeApNode(branch, apPos.x, apPos.y);
       const rjWans = input.ruijieWans ?? [];
       const isRuijie = rjWans.length > 0 && (branch.ap.id === "ruijie" || /锐捷|ruijie/i.test(branch.ap.name || ""));
@@ -429,7 +435,8 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
             : undefined;
         outNodes.push(apNode);
         pushEdge(`e-gw-${branch.ap.id}`, parent ?? gw, apNode, gwOut, isVertical ? 38 : 30, branch.rxMbps, branch.txMbps, branch.isMesh,
-          branch.ap.parentId ? tr("Mesh 回程") : parent ? tr("锐捷 LAN ↔ 中兴 Mesh") : undefined);
+          branch.ap.parentId ? tr("Mesh 回程") : parent ? tr("锐捷 LAN ↔ 中兴 Mesh") : undefined,
+          Boolean(branch.ap.parentId));
       }
       for (const sl of bucketLayouts) {
         const sp = pt(apSsidDepth, sl.center);
