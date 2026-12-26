@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import type { NetworkSnapshot } from "../../types/network";
-import { useRuijieStatus } from "../../features/clients/ruijie";
+import { mergeRuijieClients, useRuijieStatus } from "../../features/clients/ruijie";
 import { getJSON } from "../tools/toolsApi";
 import { PRODUCT } from "../../lib/version";
 
@@ -99,7 +99,7 @@ export function GatewayInfoPanel({ snap }: { snap: NetworkSnapshot }) {
 
       <Section title="终端统计">
         <Row k="锐捷下级终端" v={`${terminals.length} 台`} />
-        <Row k="本机终端" v={`${snap.clients.length} 台`} />
+        <Row k="设备总数（去重）" v={`${mergeRuijieClients(snap.clients, ruijie.clients).length} 台`} />
         {Object.entries(kinds).map(([k, n]) => (
           <Row key={k} k={k} v={`${n} 台`} />
         ))}

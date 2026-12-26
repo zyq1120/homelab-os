@@ -127,6 +127,47 @@ export function ruijieToClients(terminals: RuijieTerminal[], meshAps: MeshAP[] =
     });
 }
 
+// The agent already folds Ruijie terminals into telemetry clients
+// (mergeRuijieTerminals server-side), so appending ruijieClients to
+// snap.clients shows every downstream device twice. Merge by MAC instead:
+// keep the server row (classification, history, totals) and overlay the
+// Ruijie-side attribution the server row lacks (AP uplink node/label,
+// measured band/RSSI/link). Ruijie-only rows are appended as-is.
+export function mergeRuijieClients(base: ClientDevice[], ruijie: ClientDevice[]): ClientDevice[] {
+  if (ruijie.length === 0) return base;
+  const byMac = new Map<string, ClientDevice>();
+  for (const c of ruijie) {
+    const mac = (c.mac || "").trim().toUpperCase();
+    if (mac) byMac.set(mac, c);
+  }
+  const seen = new Set<string>();
+  const merged = base.map((c) => {
+    const mac = (c.mac || "").trim().toUpperCase();
+    const r = mac ? byMac.get(mac) : undefined;
+    if (!r) return c;
+    seen.add(mac);
+    return {
+      ...c,
+      ip: r.ip || c.ip,
+      band: r.band && r.band !== "wired" ? r.band : c.band,
+      ssid: r.ssid ?? c.ssid,
+      signalDbm: r.signalDbm ?? c.signalDbm,
+      linkSpeedMbps: r.linkSpeedMbps ?? c.linkSpeedMbps,
+      connection: r.uplinkNodeId && r.uplinkNodeId !== "ruijie" ? r.connection : c.connection,
+      uplinkLabel: r.uplinkLabel ?? c.uplinkLabel,
+      uplinkNodeId: r.uplinkNodeId ?? c.uplinkNodeId,
+      online: c.online || r.online,
+      rxMbps: r.rxMbps ?? c.rxMbps,
+      txMbps: r.txMbps ?? c.txMbps,
+    };
+  });
+  for (const r of ruijie) {
+    const mac = (r.mac || "").trim().toUpperCase();
+    if (!mac || !seen.has(mac)) merged.push(r);
+  }
+  return merged;
+}
+
 export const ZTE_AP_NODE_ID = "zte-e2633-ap";
 
 // The attributed ZTE Mesh AP is a real topology level between the Ruijie

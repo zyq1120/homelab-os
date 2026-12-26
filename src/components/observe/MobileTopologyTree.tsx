@@ -25,7 +25,7 @@ import {
   type LivingBucketModel,
   type TopologyGroupBy,
 } from "../../features/topology/topologyTypes";
-import { useRuijieStatus, withZteApNode, type RuijieWAN } from "../../features/clients/ruijie";
+import { mergeRuijieClients, useRuijieStatus, withZteApNode, type RuijieWAN } from "../../features/clients/ruijie";
 
 export interface MobileTopologyTreeProps {
   snap: NetworkSnapshot;
@@ -348,7 +348,7 @@ export function MobileTopologyTree({
   const { clients: ruijieClients, wans: ruijieWans, terminals: ruijieTerminals, meshAps: ruijieMeshAps } = useRuijieStatus();
   const onlineClients = useMemo(
     () =>
-      filterTopologyClients([...snap.clients, ...ruijieClients], {
+      filterTopologyClients(mergeRuijieClients(snap.clients, ruijieClients), {
         showOnline,
         showOffline,
         onlyActiveRate,

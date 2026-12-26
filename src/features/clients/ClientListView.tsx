@@ -11,7 +11,7 @@ import { deviceControlState, type ControlStatus } from "../../components/control
 import { wifiSignalTextClass } from "../../lib/signalTone";
 import { CapsuleSeg, InlineSparkline, MobileGlassHeader, OutlineSeg, SignalBars, fmtCompactRate, fmtGb } from "../../components/v5/UniFiPrimitives";
 import type { ClientsSubTab } from "../../components/v5/ClientsV5";
-import { useRuijieClients } from "./ruijie";
+import { mergeRuijieClients, useRuijieClients } from "./ruijie";
 
 interface ClientListViewProps {
   snap: NetworkSnapshot;
@@ -344,7 +344,7 @@ export function ClientListView({
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<"traffic" | "rate" | "name">("traffic");
   const ruijieClients = useRuijieClients();
-  const allClients = useMemo(() => [...snap.clients, ...ruijieClients], [snap.clients, ruijieClients]);
+  const allClients = useMemo(() => mergeRuijieClients(snap.clients, ruijieClients), [snap.clients, ruijieClients]);
 
   const counts = useMemo(() => {
     const all = allClients.length;

@@ -22,7 +22,7 @@ import { TopologyCanvasView } from "../features/topology/TopologyCanvasView";
 import { TopologyNodeOverlay, TopologySpotlightBar } from "../features/topology/TopologyNodeOverlay";
 import { TopologyControls } from "../features/topology/TopologyControls";
 import { MobileTopologyTree } from "./observe/MobileTopologyTree";
-import { useRuijieStatus, withZteApNode } from "../features/clients/ruijie";
+import { mergeRuijieClients, useRuijieStatus, withZteApNode } from "../features/clients/ruijie";
 
 export {
   classifyDeviceCategory,
@@ -188,7 +188,7 @@ export function FlowTree({
   const { clients: ruijieClients, wans: ruijieWans, terminals: ruijieTerminals, meshAps: ruijieMeshAps } = useRuijieStatus();
   const topoSnap = useMemo(() => ({ ...snap, apNodes: withZteApNode(snap.apNodes ?? [], ruijieTerminals, ruijieMeshAps) }), [snap, ruijieTerminals, ruijieMeshAps]);
   const onlineClients = useMemo(
-    () => filterTopologyClients([...snap.clients, ...ruijieClients], { showOnline, showOffline, onlyActiveRate, uplinkFilter, bandFilter, query }),
+    () => filterTopologyClients(mergeRuijieClients(snap.clients, ruijieClients), { showOnline, showOffline, onlyActiveRate, uplinkFilter, bandFilter, query }),
     [snap.clients, ruijieClients, bandFilter, query, showOnline, showOffline, onlyActiveRate, uplinkFilter],
   );
 
