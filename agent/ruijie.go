@@ -326,7 +326,11 @@ func (a *Agent) ruijieStatus(ctx context.Context) *ruijieStatus {
 	}
 	// Per-AP WiFi attribution from the ZTE AP's Telnet station table;
 	// failure degrades to the previous "attribution unknown" labels.
-	applyZteAttribution(st, a.zteStations(ctx))
+	// Detached context: callers pass short deadlines (6s merge path)
+	// that would kill the factory helper mid-refresh.
+	zteCtx, zteCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	applyZteAttribution(st, a.zteStations(zteCtx))
+	zteCancel()
 	c.cached, c.cachedAt = st, time.Now()
 	return st
 }

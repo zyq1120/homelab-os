@@ -43,6 +43,7 @@ type zteAPCollector struct {
 	mu       sync.Mutex
 	cached   map[string]zteStation
 	cachedAt time.Time
+	lastTry  time.Time
 	lastErr  string
 }
 
@@ -99,14 +100,23 @@ func parseZteStainfo(out, label, ssid string) map[string]zteStation {
 
 // telnetSession logs in and runs commands, returning combined output.
 func telnetSession(ctx context.Context, host, user, pass string, cmds []string) (string, error) {
+	return telnetSessionPort(ctx, host, "23", user, pass, cmds)
+}
+
+func telnetSessionPort(ctx context.Context, host, port, user, pass string, cmds []string) (string, error) {
 	d := net.Dialer{Timeout: 4 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, "23"))
+	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, port))
 	if err != nil {
 		return "", err
 	}
 	defer conn.Close()
 	var buf strings.Builder
+	// readUntil searches only data received after the call starts. The
+	// login banner already contains the "/ #" shell prompt, so searching
+	// the cumulative buffer made every command return instantly before
+	// its output arrived and stainfo parsing always found 0 stations.
 	readUntil := func(needle string, timeout time.Duration) bool {
+		mark := buf.Len()
 		deadline := time.Now().Add(timeout)
 		tmp := make([]byte, 8192)
 		for time.Now().Before(deadline) {
@@ -114,7 +124,7 @@ func telnetSession(ctx context.Context, host, user, pass string, cmds []string) 
 			n, err := conn.Read(tmp)
 			if n > 0 {
 				buf.Write(tmp[:n])
-				if strings.Contains(buf.String(), needle) {
+				if strings.Contains(buf.String()[mark:], needle) {
 					return true
 				}
 			}
@@ -122,10 +132,10 @@ func telnetSession(ctx context.Context, host, user, pass string, cmds []string) 
 				if ne, ok := err.(net.Error); ok && ne.Timeout() {
 					continue
 				}
-				return strings.Contains(buf.String(), needle)
+				return strings.Contains(buf.String()[mark:], needle)
 			}
 		}
-		return strings.Contains(buf.String(), needle)
+		return strings.Contains(buf.String()[mark:], needle)
 	}
 	if !readUntil("Login:", 5*time.Second) {
 		return buf.String(), errors.New("telnet login prompt not seen")
@@ -139,9 +149,34 @@ func telnetSession(ctx context.Context, host, user, pass string, cmds []string) 
 	if _, err := conn.Write([]byte(pass + "\n")); err != nil {
 		return buf.String(), err
 	}
-	if !readUntil("#", 6*time.Second) {
-		return buf.String(), errors.New("telnet login failed")
+	// Wrong credentials bounce back to a fresh "Login:" prompt; fail
+	// fast on that instead of burning the full timeout (the permanent
+	// login is expected to fail until the AP reboots).
+	mark := buf.Len()
+	deadline := time.Now().Add(6 * time.Second)
+	tmp := make([]byte, 8192)
+	for time.Now().Before(deadline) {
+		_ = conn.SetReadDeadline(time.Now().Add(600 * time.Millisecond))
+		n, err := conn.Read(tmp)
+		if n > 0 {
+			buf.Write(tmp[:n])
+			fresh := buf.String()[mark:]
+			if strings.Contains(fresh, "/ #") {
+				goto loggedIn
+			}
+			if strings.Contains(fresh, "Login:") {
+				return buf.String(), errors.New("telnet login failed")
+			}
+		}
+		if err != nil {
+			if ne, ok := err.(net.Error); ok && ne.Timeout() {
+				continue
+			}
+			break
+		}
 	}
+	return buf.String(), errors.New("telnet login failed")
+loggedIn:
 	for _, c := range cmds {
 		if _, err := conn.Write([]byte(c + "\n")); err != nil {
 			return buf.String(), err
@@ -190,6 +225,13 @@ func (a *Agent) zteStations(ctx context.Context) map[string]zteStation {
 	if c.cached != nil && time.Since(c.cachedAt) < 30*time.Second {
 		return c.cached
 	}
+	// Failure backoff: the Ruijie status cache expires every 4s, and
+	// re-running the factory helper that often risks locking the AP's
+	// login session. Retry at most every 30s, serving stale-or-nil.
+	if c.lastErr != "" && time.Since(c.lastTry) < 30*time.Second {
+		return c.cached
+	}
+	c.lastTry = time.Now()
 	cmds := []string{"wlandiagcli show stainfo 0", "wlandiagcli show stainfo 1"}
 	// Permanent factory login first; temp credentials via helper second.
 	out, err := telnetSession(ctx, host, "root", "Zte521", cmds)

@@ -1,6 +1,13 @@
 package main
 
-import "testing"
+import (
+	"bufio"
+	"context"
+	"net"
+	"strings"
+	"testing"
+	"time"
+)
 
 const stainfoSample = `wlandiagcli show stainfo 0
         Mac                Rssi AssocRate LinkTime MCS Mode      BandWidth TXRate  RXRate  TxKbps  RxKbps
@@ -39,5 +46,50 @@ func TestApplyZteAttribution(t *testing.T) {
 	}
 	if st.Terminals[1].APLabel != "" {
 		t.Fatalf("unmatched terminal must stay unknown: %+v", st.Terminals[1])
+	}
+}
+
+// Regression: the login banner contains the "/ #" prompt, and command
+// output arrives after a delay. Searching the cumulative buffer made
+// each command return instantly with no output (0 stations parsed).
+func TestTelnetSessionWaitsForCommandOutput(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		r := bufio.NewReader(conn)
+		conn.Write([]byte("E2603\r\n\rLogin: "))
+		r.ReadString('\n')
+		conn.Write([]byte("Password: "))
+		r.ReadString('\n')
+		conn.Write([]byte("\r\nBusyBox\r\n\r\n/ # "))
+		for {
+			line, err := r.ReadString('\n')
+			if err != nil {
+				return
+			}
+			conn.Write([]byte(line))
+			time.Sleep(300 * time.Millisecond)
+			conn.Write([]byte("wlan0   c4:4f:33:8b:b1:de  -64  72000  100  0  11n  20MHz  72000  72000  0  0\r\n/ # "))
+		}
+	}()
+	host, port, _ := net.SplitHostPort(ln.Addr().String())
+	out, err := telnetSessionPort(context.Background(), host, port, "u", "p",
+		[]string{"wlandiagcli show stainfo 0", "wlandiagcli show stainfo 1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(out, "c4:4f:33:8b:b1:de"); n != 2 {
+		t.Fatalf("want both stainfo outputs, got %d in %q", n, out)
+	}
+	if got := parseZteStainfo(out, "AP", ""); len(got) != 1 {
+		t.Fatalf("want 1 station parsed, got %d", len(got))
 	}
 }
