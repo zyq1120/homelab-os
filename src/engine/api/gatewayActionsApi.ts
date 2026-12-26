@@ -171,80 +171,6 @@ export async function updateLiveMihomoRules(): Promise<boolean> {
   }
 }
 
-export async function sendLiveNikkiAction(
-  action: "start" | "stop" | "restart" | "update_subscription"
-): Promise<{ ok: boolean; output?: string }> {
-  try {
-    const res = await withConfirm("nikki-op", action, (token) =>
-      httpRaw("/api/v1/nikki/action", {
-        method: "POST",
-        body: { action },
-        confirmToken: token,
-      })
-    );
-    if (!res.ok) return { ok: false };
-    const data = expectObject(await res.json(), tr("Nikki 控制"));
-    return { ok: data.ok === true, output: typeof data.output === "string" ? data.output : undefined };
-  } catch (err) {
-    warnNonAbort("sendLiveNikkiAction", err);
-    return { ok: false };
-  }
-}
-
-export async function fetchLiveNikkiRules(): Promise<{
-  ok: boolean;
-  rules: string[];
-  version: string;
-  error?: string;
-}> {
-  try {
-    const res = await httpRaw("/api/v1/nikki/rules", { cache: "no-store" });
-    if (!res.ok) return { ok: false, rules: [], version: "", error: `HTTP ${res.status}` };
-    const d = expectObject(await res.json(), tr("Nikki 规则"));
-    return {
-      ok: d.ok !== false,
-      rules: Array.isArray(d.rules) ? (d.rules as string[]) : [],
-      version: typeof d.version === "string" ? d.version : "",
-      error: typeof d.error === "string" ? d.error : undefined,
-    };
-  } catch (e) {
-    warnNonAbort("fetchLiveNikkiRules", e);
-    return { ok: false, rules: [], version: "", error: e instanceof Error ? e.message : tr("网络请求失败") };
-  }
-}
-
-export async function saveLiveNikkiRules(
-  rules: string[],
-  version?: string
-): Promise<{ ok: boolean; status: number; rules?: string[]; version?: string; error?: string }> {
-  try {
-    const res = await networkChange("/api/v1/nikki/rules", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rules, version }),
-    });
-    let data: Record<string, unknown> = {};
-    try {
-      const parsed: unknown = await res.json();
-      if (isRecord(parsed)) data = parsed;
-    } catch (err) {
-      warnNonAbort("saveLiveNikkiRules.json", err);
-    }
-    return {
-      ok: res.ok && data.ok === true,
-      status: res.status,
-      rules: Array.isArray(data.rules) ? (data.rules as string[]) : undefined,
-      version: typeof data.version === "string" ? data.version : undefined,
-      error:
-        (typeof data.error === "string" ? data.error : undefined) ||
-        (!res.ok ? tr("保存失败 (HTTP {0})", res.status) : data.ok !== true ? tr("服务端返回无效响应") : undefined),
-    };
-  } catch (e) {
-    warnNonAbort("saveLiveNikkiRules", e);
-    return { ok: false, status: 0, error: e instanceof Error ? e.message : tr("网络请求失败") };
-  }
-}
-
 export async function sendLiveClientAlias(mac: string, alias: string): Promise<boolean> {
   try {
     const res = await httpRaw("/api/v1/clients/alias", {
@@ -448,8 +374,9 @@ export interface FloorplanSurveyRecord {
 export interface FloorplanConfigPayload {
   pins: FloorplanPinsPayload;
   isDefault: boolean;
-  txPower5gDbm: number;
-  txPower24gDbm: number;
+  /** Real radio TX power; null when the agent did not measure it. */
+  txPower5gDbm: number | null;
+  txPower24gDbm: number | null;
   surveys: FloorplanSurveyRecord[];
 }
 
@@ -480,8 +407,8 @@ export async function fetchFloorplanConfig(): Promise<FloorplanConfigPayload | n
     return {
       pins,
       isDefault: Boolean(data.isDefault),
-      txPower5gDbm: typeof data.txPower5gDbm === "number" ? data.txPower5gDbm : 31,
-      txPower24gDbm: typeof data.txPower24gDbm === "number" ? data.txPower24gDbm : 28,
+      txPower5gDbm: typeof data.txPower5gDbm === "number" && data.txPower5gDbm > 0 ? data.txPower5gDbm : null,
+      txPower24gDbm: typeof data.txPower24gDbm === "number" && data.txPower24gDbm > 0 ? data.txPower24gDbm : null,
       surveys: Array.isArray(data.surveys) ? (data.surveys as FloorplanSurveyRecord[]) : [],
     };
   } catch (err) {
@@ -648,6 +575,7 @@ export interface SpeedHistoryResponse {
   items?: LiveSpeedHistoryItem[];
   contractDownMbps?: number;
   contractUpMbps?: number;
+  contractSource?: string;
   error?: string;
 }
 
@@ -656,7 +584,7 @@ export async function fetchSpeedHistory(): Promise<SpeedHistoryResponse> {
     const res = await httpRaw("/api/v1/speed-history", { cache: "no-store" });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
     const data = expectObject(await res.json(), tr("测速历史"));
-    return { ok: true, items: Array.isArray(data.items) ? (data.items as LiveSpeedHistoryItem[]) : [], contractDownMbps: typeof data.contractDownMbps === "number" ? data.contractDownMbps : undefined, contractUpMbps: typeof data.contractUpMbps === "number" ? data.contractUpMbps : undefined };
+    return { ok: true, items: Array.isArray(data.items) ? (data.items as LiveSpeedHistoryItem[]) : [], contractDownMbps: typeof data.contractDownMbps === "number" ? data.contractDownMbps : undefined, contractUpMbps: typeof data.contractUpMbps === "number" ? data.contractUpMbps : undefined, contractSource: typeof data.contractSource === "string" ? data.contractSource : undefined };
   } catch (e) {
     warnNonAbort("fetchSpeedHistory", e);
     return { ok: false, error: e instanceof Error ? e.message : tr("网络请求失败") };
@@ -673,7 +601,7 @@ export async function addSpeedHistory(
     });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
     const data = expectObject(await res.json(), tr("保存测速历史"));
-    return { ok: true, items: Array.isArray(data.items) ? (data.items as LiveSpeedHistoryItem[]) : [], contractDownMbps: typeof data.contractDownMbps === "number" ? data.contractDownMbps : undefined, contractUpMbps: typeof data.contractUpMbps === "number" ? data.contractUpMbps : undefined };
+    return { ok: true, items: Array.isArray(data.items) ? (data.items as LiveSpeedHistoryItem[]) : [], contractDownMbps: typeof data.contractDownMbps === "number" ? data.contractDownMbps : undefined, contractUpMbps: typeof data.contractUpMbps === "number" ? data.contractUpMbps : undefined, contractSource: typeof data.contractSource === "string" ? data.contractSource : undefined };
   } catch (e) {
     warnNonAbort("addSpeedHistory", e);
     return { ok: false, error: e instanceof Error ? e.message : tr("保存失败") };
@@ -691,7 +619,7 @@ export async function deleteSpeedHistory(id?: string, clearAll = false): Promise
     const res = await httpRaw(url, { method: "DELETE" });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
     const data = expectObject(await res.json(), tr("删除测速历史"));
-    return { ok: true, items: Array.isArray(data.items) ? (data.items as LiveSpeedHistoryItem[]) : [], contractDownMbps: typeof data.contractDownMbps === "number" ? data.contractDownMbps : undefined, contractUpMbps: typeof data.contractUpMbps === "number" ? data.contractUpMbps : undefined };
+    return { ok: true, items: Array.isArray(data.items) ? (data.items as LiveSpeedHistoryItem[]) : [], contractDownMbps: typeof data.contractDownMbps === "number" ? data.contractDownMbps : undefined, contractUpMbps: typeof data.contractUpMbps === "number" ? data.contractUpMbps : undefined, contractSource: typeof data.contractSource === "string" ? data.contractSource : undefined };
   } catch (e) {
     warnNonAbort("deleteSpeedHistory", e);
     return { ok: false, error: e instanceof Error ? e.message : tr("删除失败") };

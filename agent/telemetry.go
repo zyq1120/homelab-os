@@ -183,23 +183,28 @@ func (a *Agent) publishTelemetryLocked() {
 	a.wireless.mu.Lock()
 	radios := append([]RadioTelemetry(nil), a.wireless.cachedRadios...)
 	a.wireless.mu.Unlock()
+	contractDown, contractUp, contractSource := a.contractRates()
 	snap := TelemetrySnapshot{
-		Mode:           "live",
-		Timestamp:      time.Now().UnixMilli(),
-		APNodes:        buildAPNodesTelemetry(a.siteConfig(), clients, ports, radios),
-		System:         sys,
-		Ports:          ports,
-		Disks:          disks,
-		Clients:        clients,
-		Docker:         dockers,
-		PrivateDomains: a.siteConfig().PrivateDomains,
-		ProxyView:      &a.siteConfig().ProxyView,
-		Mihomo:         mihomo,
-		Tailscale:      ts,
-		Services:       svcs,
-		SQM:            sqm,
-		WANRates:       wanRates,
-		WANHours:       wanHours,
+		DNS:              readDNSTelemetry(),
+		ContractDownMbps: contractDown,
+		ContractUpMbps:   contractUp,
+		ContractSource:   contractSource,
+		Mode:             "live",
+		Timestamp:        time.Now().UnixMilli(),
+		APNodes:          buildAPNodesTelemetry(a.siteConfig(), clients, ports, radios),
+		System:           sys,
+		Ports:            ports,
+		Disks:            disks,
+		Clients:          clients,
+		Docker:           dockers,
+		PrivateDomains:   a.siteConfig().PrivateDomains,
+		ProxyView:        &a.siteConfig().ProxyView,
+		Mihomo:           mihomo,
+		Tailscale:        ts,
+		Services:         svcs,
+		SQM:              sqm,
+		WANRates:         wanRates,
+		WANHours:         wanHours,
 	}
 	if a.sub.traffic != nil {
 		snap.ActiveApps = apps
@@ -636,7 +641,10 @@ func buildAPNodesTelemetry(site *config.SiteConfig, clients []ClientTelemetry, p
 			ClientsWired:      cWired,
 			Online:            (matched != nil && matched.Online) || (c5+c24+cIot+cWired) > 0,
 		}
-		if !cfgAP.IsMesh {
+		// Local radio channels describe this router only. A downstream AP
+		// node (e.g. the Ruijie gateway) must not inherit them; its real
+		// channels are unknown here and stay empty.
+		if !cfgAP.IsMesh && (site.GatewayIP == "" || ip == site.GatewayIP) {
 			node.Channel5g = ch5g
 			node.Channel24g = ch24g
 		}

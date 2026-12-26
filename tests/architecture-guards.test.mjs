@@ -159,7 +159,7 @@ test("ARCH08: bidirectional token integrity (every token in tokens.css is used A
 });
 
 test("ARCH09: zero giant React component functions (>360 lines or >8 useState) outside pure SVG assets", () => {
-  const SVG_ASSET_FILES = new Set(["components/HardwareGlyph.tsx", "components/N150ExplodedView.tsx"]);
+  const SVG_ASSET_FILES = new Set(["components/HardwareGlyph.tsx", "components/R5CChassis.tsx"]);
   const violations = [];
   for (const file of walkFiles(srcRoot, [".tsx"])) {
     const rel = path.relative(srcRoot, file).replace(/\\/g, "/");
@@ -223,14 +223,13 @@ test("ARCH10: zero dead CSS classes in global stylesheets", () => {
     "src/styles/observe.css",
     "src/styles/tools.css",
     "src/styles/control.css",
-    "src/components/n150.css",
     "src/components/v5/device-policy.css",
   ]) {
     const s = fs.readFileSync(path.join(root, rel), "utf8");
     const classes = new Set(
       [...s.matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)]
         .map((m) => m[1])
-        .filter((c) => !/^(dark|hover|focus|active|disabled|open|on|off|ok|warn|bad|is-|bk-)/.test(c) && c.includes("-")),
+        .filter((c) => !/^(dark|hover|focus|active|disabled|open|on|off|ok|warn|bad|is-)/.test(c) && c.includes("-")),
     );
     for (const c of classes) {
       if (!code.includes(c)) unused.push(`${rel}:.${c}`);
@@ -245,15 +244,13 @@ test("ARCH11: zero Tailwind palette bypasses, zero bg-gradient-*, zero default r
   const radiusOffenders = [];
   const hexOffenders = [];
   const HEX_ASSET_ALLOWLIST = new Set([
-    "components/ChassisLead.tsx",
     "components/ContainerLogo.tsx",
-    "components/FanRotor.tsx",
     "components/HardwareGlyph.tsx",
     "components/IspCarrierLogo.tsx",
-    "components/N150Chassis.tsx",
-    "components/N150ChassisTwin.tsx",
-    "components/N150Defs.tsx",
-    "components/N150ExplodedView.tsx",
+    // R5C chassis and SD/eMMC drive artwork are traced SVG assets, like the
+    // N150 chassis artwork they replaced; their hex values are the drawing.
+    "components/R5CChassis.tsx",
+    "features/drive/DriveOverviewSection.tsx",
     "components/v5/DomainBrandIcon.tsx",
     "components/v5/primitives/Charts.tsx",
     "data/ouiDatabase.ts",

@@ -44,7 +44,11 @@ test("downlink offset bounded and reflects AP TxPower", () => {
   assert.equal(computeDownlinkOffsetDb(31, "5g"), 6);
   assert.equal(computeDownlinkOffsetDb(28, "2.4g"), 5);
   assert.equal(computeDownlinkOffsetDb(20, "5g"), 0);
-  assert.equal(computeDownlinkOffsetDb(40, "5g"), 6); // invalid >36 falls back to 31 -> 6
+  // Unknown or invalid TX power invents no offset: 0, not a guessed 31/28 dBm radio.
+  assert.equal(computeDownlinkOffsetDb(40, "5g"), 0);
+  assert.equal(computeDownlinkOffsetDb(undefined, "5g"), 0);
+  assert.equal(computeDownlinkOffsetDb(null, "2.4g"), 0);
+  assert.equal(computeDownlinkOffsetDb(Number.NaN, "5g"), 0);
 });
 
 test("room coupling stays generic with same-room, adjacent, and non-adjacent weights", () => {

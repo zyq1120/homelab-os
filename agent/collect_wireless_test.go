@@ -588,3 +588,29 @@ func TestBuildAPNodesTelemetry(t *testing.T) {
 		t.Fatalf("mesh satellite should not copy primary AP channels: %+v", satAP)
 	}
 }
+
+// A downstream gateway node (Ruijie behind double NAT) must not inherit the
+// local router's radio channels; they are unknown for that node.
+func TestBuildAPNodesDownstreamChannelUnknown(t *testing.T) {
+	site := &config.SiteConfig{
+		GatewayIP: "192.0.2.1",
+		APNodes: []config.APNode{
+			{ID: "ruijie", Name: "锐捷下级路由", Model: "Ruijie", IP: "192.0.2.150", UplinkSSID: "ETH1 1G"},
+		},
+	}
+	site.Normalize()
+	radios := []RadioTelemetry{
+		{Iface: "phy0-ap0", Band: "5 GHz", Channel: 36, WidthMHz: 80},
+		{Iface: "phy0-ap1", Band: "2.4 GHz", Channel: 6, WidthMHz: 40},
+	}
+	clients := []ClientTelemetry{
+		{MAC: "02:00:00:00:06:03", IP: "198.51.100.8", Online: true, Band: "wired", UplinkNode: "ruijie"},
+	}
+	got := buildAPNodesTelemetry(site, clients, nil, radios)
+	if len(got) != 1 || got[0].Channel5g != "" || got[0].Channel24g != "" {
+		t.Fatalf("downstream node inherited local channels: %+v", got)
+	}
+	if got[0].ClientsWired != 1 || !got[0].Online {
+		t.Fatalf("downstream client count wrong: %+v", got[0])
+	}
+}

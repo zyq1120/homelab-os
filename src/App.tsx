@@ -16,7 +16,6 @@ import {
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { StatusPulseDot } from "./components/ui/Primitives";
 import { ControlStatusBar } from "./components/control/ControlStatusBar";
-import { N150Defs } from "./components/N150Defs";
 import type { SearchTarget } from "./components/GlobalSearch";
 import { UniFiShell, type TopTabItem, type V5Module } from "./components/v5/UniFiShell";
 import { AuthGate } from "./components/v5/AuthGate";
@@ -423,7 +422,6 @@ export function App() {
 
   return (
     <>
-      <N150Defs />
       <UniFiShell
         activeModule={activeModule}
         onSelectModule={(mod) => selectModule(mod)}

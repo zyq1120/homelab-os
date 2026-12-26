@@ -270,3 +270,39 @@ func (tc *Collector) Query(ctx context.Context,
 	}
 	return out, snap.ver
 }
+
+// HourlyTrafficPoints aggregates the retained minute buckets into hourly
+// proxy/direct totals for [sinceUnix, untilUnix], oldest first. It returns
+// only hours that actually have samples, so callers can distinguish "no
+// history recorded" from a measured zero.
+func (tc *Collector) HourlyTrafficPoints(sinceUnix, untilUnix int64) []TrafficTimelinePoint {
+	tc.Mu.RLock()
+	defer tc.Mu.RUnlock()
+	byHour := map[int64]*TrafficTimelinePoint{}
+	add := func(b *TrafficMinuteBucket) {
+		if b == nil || b.MinuteUnix < sinceUnix || b.MinuteUnix > untilUnix {
+			return
+		}
+		hour := b.MinuteUnix - b.MinuteUnix%3600
+		p := byHour[hour]
+		if p == nil {
+			p = &TrafficTimelinePoint{Ts: hour * 1000}
+			byHour[hour] = p
+		}
+		p.ProxyDown += b.ProxyDown
+		p.ProxyUp += b.ProxyUp
+		p.DirectDown += b.DirectDown
+		p.DirectUp += b.DirectUp
+		p.Conns += b.Conns
+	}
+	for _, b := range tc.Sealed {
+		add(b)
+	}
+	add(tc.Current)
+	out := make([]TrafficTimelinePoint, 0, len(byHour))
+	for _, p := range byHour {
+		out = append(out, *p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Ts < out[j].Ts })
+	return out
+}

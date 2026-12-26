@@ -20,6 +20,26 @@ export type DriveBanner = {
   text: string;
 };
 
+/** R5C storage identities used throughout the UI. */
+export type DriveRootKey = "sd" | "emmc";
+
+/**
+ * The agent still names the two roots with the legacy ids from the old
+ * chassis. Translate at the API boundary only; if the agent renames its
+ * root ids, this is the one place to update.
+ */
+const WIRE_ID_BY_ROOT: Record<DriveRootKey, string> = { sd: "nvme", emmc: "sata" };
+
+export function wireIdForDriveRoot(key: DriveRootKey): string {
+  return WIRE_ID_BY_ROOT[key];
+}
+
+export function driveRootKeyFromWire(id: string): DriveRootKey | null {
+  if (id === "sd" || id === WIRE_ID_BY_ROOT.sd) return "sd";
+  if (id === "emmc" || id === WIRE_ID_BY_ROOT.emmc) return "emmc";
+  return null;
+}
+
 export type DriveSortCol = "name" | "size" | "time";
 export type DriveSortDir = "asc" | "desc";
 export type DriveRenameMode = "replace" | "affix" | "sequence";

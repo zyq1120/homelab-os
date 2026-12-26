@@ -91,52 +91,6 @@ summary,
   border-top: 1px solid var(--u5-hairline);
 }
 
-/* 3D N150 Chassis Structural Primitives */
-.bk-mini {
-  position: relative;
-  pointer-events: none;
-}
-.bk-orbit {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 0;
-  height: 0;
-  transform-style: preserve-3d;
-  -webkit-transform-style: preserve-3d;
-}
-.bk-orbit > * {
-  position: absolute;
-  top: 0;
-  left: 0;
-  max-width: none;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-.bk-shadow {
-  pointer-events: none;
-  border-radius: 8%;
-  background: rgb(0 0 0 / 24%);
-  box-shadow: 0 0 32px 10px rgb(0 0 0 / 25%), 0 0 4px 2px rgb(0 0 0 / 14%);
-}
-.bk-vent {
-  transform-style: preserve-3d;
-  -webkit-transform-style: preserve-3d;
-  pointer-events: none;
-}
-.bk-vent > div {
-  position: absolute;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  background: linear-gradient(90deg, #17181b, #08090b 15%, #0c0d0e 85%, #202125);
-}
-.bk-side {
-  background:
-    linear-gradient(90deg, #101114, transparent 4%, transparent 96%, #101114),
-    repeating-linear-gradient(#121316 0 5px, #46474a 5px 7px, #2a2b2e 7px 16px, #18191b 16px 18px);
-  border-block: 6px solid #28292c;
-}
-
 @keyframes status-halo {
   0% {
     transform: scale(1);

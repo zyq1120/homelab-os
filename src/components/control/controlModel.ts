@@ -48,7 +48,7 @@ export interface UpnpLease {
   proto: "TCP" | "UDP"; extPort: number; intAddr: string; intPort: number;
   expires?: number; desc?: string; name?: string; mac?: string;
 }
-export interface UpnpState { enabled: boolean; leases: UpnpLease[] }
+export interface UpnpState { known?: boolean; enabled: boolean; available?: boolean; leases: UpnpLease[] }
 
 export const ROLE_OPTIONS: ReadonlyArray<{ value: "" | DeviceRole; label: string }> = [
   { value: "", label: tr("未分组") },
@@ -227,7 +227,24 @@ export const wakeDevice = (mac: string) => post<{ ok: boolean }>("/api/v1/contro
 export const setDeviceRole = (mac: string, role: string) => post<{ status: ControlStatus }>("/api/v1/control/role", { mac, role });
 export const trustDevice = (mac: string, role = "") => post<{ status: ControlStatus }>("/api/v1/control/trust", { mac, role });
 export const fetchSqm = () => get<SqmState>("/api/v1/system/sqm-mode");
-export const fetchUpnp = () => get<UpnpState>("/api/v1/control/upnp");
+export async function fetchUpnp(): Promise<UpnpState> {
+  const raw = await get<Partial<UpnpState>>("/api/v1/control/upnp");
+  return {
+    known: raw?.known === true,
+    enabled: raw?.enabled === true,
+    // Older agents omit available; enabled is the closest honest signal there.
+    available: typeof raw?.available === "boolean" ? raw.available : raw?.enabled === true,
+    leases: Array.isArray(raw?.leases) ? raw.leases : [],
+  };
+}
+
+/** Header state for the UPnP panel: not configured is a state, not an error. */
+export function upnpStateLabel(state: UpnpState | null, failed: boolean): string {
+  if (failed) return tr("读取失败");
+  if (!state) return tr("读取中");
+  if (state.available === false) return tr("未配置");
+  return tr("{0} 条", state.leases.length);
+}
 export function diagnose(target: { mac?: string; ip?: string; domain?: string }): Promise<DiagReport> {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(target)) if (v) q.set(k, v);

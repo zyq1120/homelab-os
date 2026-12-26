@@ -36,7 +36,7 @@ interface SambaShareDraft {
 
 const INITIAL_DRAFT: SambaShareDraft = {
   name: "",
-  path: "/mnt/",
+  path: "",
   users: "",
   readOnly: false,
   guestOk: false,
@@ -46,8 +46,9 @@ export function SambaSection({ sharesEndpoint = "/api/v1/system/samba-shares" }:
   const [data, setData] = useState<{
     sessions: SambaSession[] | null;
     shares: SambaShareItem[] | null;
+    sharesFailed: boolean;
     partial: boolean;
-  }>({ sessions: null, shares: null, partial: false });
+  }>({ sessions: null, shares: null, sharesFailed: false, partial: false });
   const [openForm, setOpenForm] = useState(false);
   useDeferPageUpdate(openForm);
   const [draft, setDraft] = useState<SambaShareDraft>(INITIAL_DRAFT);
@@ -75,10 +76,13 @@ export function SambaSection({ sharesEndpoint = "/api/v1/system/samba-shares" }:
       });
     getJSON<{ shares: SambaShareItem[] }>(sharesEndpoint, ctrl.signal)
       .then((res) => {
-        if (!ctrl.signal.aborted) setData((d) => ({ ...d, shares: res.shares ?? [] }));
+        if (!ctrl.signal.aborted) setData((d) => ({ ...d, shares: res.shares ?? [], sharesFailed: false }));
       })
       .catch((err) => {
-        if (!ctrl.signal.aborted) console.warn("Failed to load Samba shares", err);
+        if (!ctrl.signal.aborted) {
+          console.warn("Failed to load Samba shares", err);
+          setData((d) => ({ ...d, sharesFailed: true }));
+        }
       });
     return () => ctrl.abort();
   }, [status.reload, sharesEndpoint]);
@@ -113,7 +117,7 @@ export function SambaSection({ sharesEndpoint = "/api/v1/system/samba-shares" }:
           signal,
         );
         setData((d) => ({ ...d, shares: res.shares ?? [] }));
-        setDraft((prev) => ({ ...prev, name: "", users: "" }));
+        setDraft(INITIAL_DRAFT);
         setOpenForm(false);
         setStatus((s) => ({ ...s, notice: tr("Samba 共享已保存并重载") }));
       },
@@ -195,7 +199,7 @@ export function SambaSection({ sharesEndpoint = "/api/v1/system/samba-shares" }:
                 id="smb-path"
                 value={draft.path}
                 onChange={(e) => updateDraft({ path: e.target.value })}
-                placeholder="/mnt/data/media"
+                placeholder={tr("数据卷上的目录路径")}
                 className="u5-input font-code"
               />
             </div>
@@ -207,7 +211,7 @@ export function SambaSection({ sharesEndpoint = "/api/v1/system/samba-shares" }:
                 id="smb-users"
                 value={draft.users}
                 onChange={(e) => updateDraft({ users: e.target.value })}
-                placeholder="xiaomi"
+                placeholder={tr("例如 root")}
                 className="u5-input font-code"
               />
             </div>
@@ -258,6 +262,12 @@ export function SambaSection({ sharesEndpoint = "/api/v1/system/samba-shares" }:
         </div>
       )}
 
+      {data.sharesFailed && !data.shares && (
+        <div className="tool-empty">{tr("Samba 共享状态读取失败，未配置或服务未运行")}</div>
+      )}
+      {data.shares && data.shares.length === 0 && (
+        <div className="tool-empty">{tr("未配置 Samba 共享")}</div>
+      )}
       {data.shares && data.shares.length > 0 && (
         <div className="tool-list">
           {data.shares.map((sh) => (

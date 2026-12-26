@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net"
 	"os"
 	"sort"
@@ -49,6 +50,7 @@ func (a *Agent) readClients(connsByIP map[string]int) []ClientTelemetry {
 	apSnapshot := snapshotAPClients(a)
 
 	byMAC, hasDhcpLease := readDHCPLeases(staticMACs, apSnapshot, connsByIP)
+	a.mergeRuijieTerminals(byMAC)
 	neighReachable, neighFailed, ipClaims := mergeIPv4Neighbors(byMAC, staticMACs, apSnapshot, connsByIP, a.siteConfig())
 	nextIPConflicts := detectIPConflicts(byMAC, ipClaims)
 	bestByIP := selectBestClientsByIP(byMAC, apSnapshot, hasDhcpLease, neighReachable, neighFailed)
@@ -395,7 +397,7 @@ func buildClientsAndIPv4Maps(
 			} else if !neighReachable[mac] && c.Conns == 0 {
 				c.Online = false
 			}
-		} else if c.Band == "wired" {
+		} else if c.Band == "wired" && c.SSID == "" {
 			c.SSID = "有线直连 (ETH)"
 		}
 		if apNode, ok := a.siteConfig().APByMAC(mac); ok {
@@ -513,4 +515,59 @@ func ipToUint32(s string) uint32 {
 		return 0xffffffff
 	}
 	return uint32(ip[0])<<24 | uint32(ip[1])<<16 | uint32(ip[2])<<8 | uint32(ip[3])
+}
+
+// mergeRuijieTerminals folds the downstream Ruijie gateway's eWeb terminal
+// list into the client table. Behind double NAT those devices never appear
+// in this router's DHCP leases or neighbor table (only the Ruijie itself
+// does), so without this the overview counts 1 device instead of the whole
+// household. The R5C's own eth2 uplink entry and any MAC already known
+// locally are skipped; per-AP attribution stays unknown (eWeb reports every
+// terminal as wired on the uplink port with empty SSID/RSSI).
+func (a *Agent) mergeRuijieTerminals(byMAC map[string]*ClientTelemetry) {
+	if _, _, configured := a.ruijieConfig(); !configured {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	st := a.ruijieStatus(ctx)
+	if st == nil || !st.OK {
+		return
+	}
+	uplink := "ruijie"
+	for _, ap := range a.siteConfig().APNodes {
+		if strings.EqualFold(ap.ID, "ruijie") || strings.Contains(strings.ToLower(ap.Model), "ruijie") {
+			uplink = ap.ID
+			break
+		}
+	}
+	applyRuijieTerminals(byMAC, st, uplink, time.Now().Unix())
+}
+
+func applyRuijieTerminals(byMAC map[string]*ClientTelemetry, st *ruijieStatus, uplink string, now int64) {
+	for _, t := range st.Terminals {
+		mac := strings.ToUpper(strings.TrimSpace(t.MAC))
+		if mac == "" || strings.Contains(strings.ToLower(t.Name), "istoreos") {
+			continue // the R5C itself, seen from the Ruijie side
+		}
+		if _, exists := byMAC[mac]; exists {
+			continue
+		}
+		ssid := strings.TrimSpace(t.SSID)
+		if ssid == "" {
+			ssid = "锐捷下级网络"
+		}
+		var uptime int64
+		if t.OnlineSince > 0 && t.OnlineSince < now {
+			uptime = now - t.OnlineSince
+		}
+		byMAC[mac] = &ClientTelemetry{
+			MAC: mac, IP: t.IP, Hostname: t.Label, Model: t.Kind,
+			Online: true, Interface: "ruijie-lan", Band: "wired", SSID: ssid,
+			UplinkNode: uplink,
+			RxMbps:     round4(float64(t.DownBps) / 1e6),
+			TxMbps:     round4(float64(t.UpBps) / 1e6),
+			UptimeSec:  uptime,
+		}
+	}
 }

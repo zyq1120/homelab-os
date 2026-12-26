@@ -148,6 +148,18 @@ export interface LiveTelemetryPayload {
   mode: "live";
   compact?: boolean;
   timestamp: number;
+  /** Real resolver chain from the agent; absent when its config could not be read. */
+  dns?: {
+    mode?: string;
+    upstreamCn?: string;
+    upstreamGlobal?: string;
+    servers?: string[];
+    source?: string;
+  } | null;
+  /** Contract rates; 0 / "unknown" when not configured. */
+  contractDownMbps?: number;
+  contractUpMbps?: number;
+  contractSource?: string;
   activeApps?: ActiveAppsSummary;
   wanRates?: NetworkSnapshot["wanRates"];
   traffic24h?: NetworkSnapshot["traffic24h"];
@@ -194,6 +206,9 @@ export interface LiveTelemetryPayload {
     wanAsn?: string;
     wanCarrierId?: "telecom" | "unicom" | "mobile" | "other";
     wanOnline?: boolean;
+    wanIface?: string;
+    wanState?: string;
+    sensors?: Array<{ id?: string; label?: string; tempC?: number | null; available?: boolean }>;
     wanLatencyMs?: number;
     wanHopMs?: number;
     conntrackCount?: number;
@@ -279,6 +294,7 @@ export interface LiveTelemetryPayload {
     selections?: Record<string, string>;
     online: boolean;
     version?: string;
+    tunStack?: string;
     mode?: string;
     memoryMb?: number;
     connections?: number;
@@ -471,8 +487,11 @@ export function createLiveBaseSnapshot(): NetworkSnapshot {
       wan1LatencyMs: undefined,
       wan2LatencyMs: undefined,
       ispName: "WAN (PPPoE)",
-      ispPeakMbps: 1000,
-      publicState: tr("WAN 未拨号"),
+      // No contract rate until the agent reports one; 0 renders as unknown.
+      ispPeakMbps: 0,
+      contractSource: "unknown",
+      wanState: "unknown",
+      publicState: tr("状态未知"),
     },
     apNodes: [],
     mihomo: {
@@ -480,9 +499,9 @@ export function createLiveBaseSnapshot(): NetworkSnapshot {
       proxyRates: [],
       path: [],
       online: false,
-      version: tr("未启动 (Nikki 已停止)"),
+      version: tr("未启动"),
       mode: "direct",
-      tunStack: "tproxy / fw4",
+      tunStack: "—",
       memoryMb: undefined,
       activeConnections: undefined,
       proxyTrafficGb: undefined,
@@ -498,13 +517,14 @@ export function createLiveBaseSnapshot(): NetworkSnapshot {
       loadedLatencyDeltaMs: 0,
       hwOffloadDisabled: false,
     },
+    // Until the agent reports the real DNS chain, show unknown, not a guess.
     dns: {
-      mode: "Fake-IP (198.18.0.1/16) + DoH/DoT",
+      mode: "—",
       upstreamCn: "—",
-      upstreamGlobal: tr("随 Nikki 代理分流"),
+      upstreamGlobal: "—",
       cacheHitPct: 0,
       avgResolveMs: 0,
-      localRecordCount: 4,
+      localRecordCount: 0,
     },
     throughputHistory: [],
     ispTimeline: [],
@@ -556,7 +576,7 @@ export function createLiveBaseSnapshot(): NetworkSnapshot {
   };
 }
 
-// The system shares the NVMe device with the app volume. Count only data volumes.
+// The system overlay shares a device with the app volume. Count only data volumes.
 export function dataVolumes(storage: StorageDrive[]) {
-  return storage.filter((d) => d.id !== "nvme-overlay" && d.mountPoint !== "/overlay" && d.mountPoint !== "/");
+  return storage.filter((d) => !d.id.includes("overlay") && d.mountPoint !== "/overlay" && d.mountPoint !== "/");
 }

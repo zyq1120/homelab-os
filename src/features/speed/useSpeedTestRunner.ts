@@ -485,7 +485,7 @@ export function useSpeedTestRunner({
 }) {
   const [runState, setRunState] = useState<RunState>({ stage: "idle", running: false, phaseText: "", errorMsg: null });
   const [live, setLive] = useState<LiveMeasurements>(EMPTY_LIVE);
-  const [historyState, setHistoryState] = useState<{ items: LiveSpeedHistoryItem[]; loading: boolean; error: boolean; contractDownMbps?: number; contractUpMbps?: number }>({
+  const [historyState, setHistoryState] = useState<{ items: LiveSpeedHistoryItem[]; loading: boolean; error: boolean; contractDownMbps?: number; contractUpMbps?: number; contractSource?: string }>({
     items: [],
     loading: true,
     error: false,
@@ -536,7 +536,7 @@ export function useSpeedTestRunner({
     setHistoryState((prev) => ({ ...prev, loading: true }));
     const res = await fetchSpeedHistory();
     if (request !== historyRequest.current) return;
-    setHistoryState((prev) => ({ items: res.ok && res.items ? res.items : prev.items, loading: false, error: !res.ok, contractDownMbps: res.contractDownMbps ?? prev.contractDownMbps, contractUpMbps: res.contractUpMbps ?? prev.contractUpMbps }));
+    setHistoryState((prev) => ({ items: res.ok && res.items ? res.items : prev.items, loading: false, error: !res.ok, contractDownMbps: res.contractDownMbps ?? prev.contractDownMbps, contractUpMbps: res.contractUpMbps ?? prev.contractUpMbps, contractSource: res.contractSource ?? prev.contractSource }));
   }, []);
 
   useEffect(() => { void reloadHistory(); }, [reloadHistory]);
@@ -608,6 +608,7 @@ export function useSpeedTestRunner({
     historyError: historyState.error,
     contractDownMbps: historyState.contractDownMbps,
     contractUpMbps: historyState.contractUpMbps,
+    contractSource: historyState.contractSource,
     reloadHistory,
     proxyNodeTree,
     proxyNodes,

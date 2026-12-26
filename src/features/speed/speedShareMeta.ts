@@ -200,7 +200,7 @@ export function buildSpeedShareMeta(
   }
 
   if (item.type === "lan") {
-    const device = item.device && !/n150|主路由/i.test(item.device) ? cleanMiddleDots(item.device) : tr("局域网终端");
+    const device = item.device && !/主路由/.test(item.device) ? cleanMiddleDots(item.device) : tr("局域网终端");
     return {
       ...base,
       kind: "lan",

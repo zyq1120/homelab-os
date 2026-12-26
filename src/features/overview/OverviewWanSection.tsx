@@ -203,8 +203,8 @@ export interface OverviewWanSidebarProps {
   proxySharePct: number;
   usLatency: number | undefined;
   liveApps: LiveAppItem[];
-  nvmeDrive: NetworkSnapshot["storage"][number] | undefined;
-  sataDrive: NetworkSnapshot["storage"][number] | undefined;
+  sdDrive: NetworkSnapshot["storage"][number] | undefined;
+  emmcDrive: NetworkSnapshot["storage"][number] | undefined;
   onOpenHardware: () => void;
   onOpenRadio: () => void;
   onOpenClients: () => void;
@@ -227,8 +227,8 @@ export function OverviewWanSection({
   proxySharePct,
   usLatency,
   liveApps,
-  nvmeDrive,
-  sataDrive,
+  sdDrive,
+  emmcDrive,
   onOpenHardware,
   onOpenRadio,
   onOpenClients,
@@ -389,9 +389,20 @@ export function OverviewWanSection({
             </span>
           </div>
           <div className="flex items-center justify-between py-0.5">
-            <span className="text-[var(--u5-ink-2)]">{tr("峰值带宽")}</span>
-            <span className="u5-mono text-[var(--u5-ink-2)]">
-              {snap.router.ispPeakMbps > 0 ? `↓ ${Math.round(snap.router.ispPeakMbps)}M` : "-"}
+            <span className="text-[var(--u5-ink-2)]">{tr("签约带宽")}</span>
+            <span
+              className="u5-mono text-[var(--u5-ink-2)]"
+              title={
+                snap.router.contractSource && snap.router.contractSource !== "unknown"
+                  ? `${tr("来源")} ${snap.router.contractSource === "sqm" ? "SQM" : snap.router.contractSource}`
+                  : undefined
+              }
+            >
+              {snap.router.contractDownMbps || snap.router.contractUpMbps
+                ? `↑ ${snap.router.contractUpMbps ? Math.round(snap.router.contractUpMbps) : "—"}M / ↓ ${
+                    snap.router.contractDownMbps ? Math.round(snap.router.contractDownMbps) : "—"
+                  }M`
+                : tr("未知")}
             </span>
           </div>
         </div>
@@ -463,8 +474,8 @@ export function OverviewWanSection({
           <div className="flex items-center justify-between gap-3 py-[2px]">
             <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-2)]">{tr("本地存储")}</span>
             <button type="button" onClick={onOpenDrive} className="u5-mono whitespace-nowrap font-medium text-[var(--u5-ink)] hover:text-[var(--u5-blue)]">
-              {nvmeDrive ? `SD 卡 ${nvmeDrive.totalGb ? `${nvmeDrive.usedGb}/${nvmeDrive.totalGb} GB` : typeof nvmeDrive.tempC === "number" && nvmeDrive.tempC > 0 ? `${Math.round(nvmeDrive.tempC)}°C` : "—"}` : "-"}
-              {sataDrive ? `  eMMC ${sataDrive.totalGb ? `${sataDrive.usedGb}/${sataDrive.totalGb} GB` : "—"}` : ""}
+              {sdDrive ? `SD 卡 ${sdDrive.totalGb ? `${sdDrive.usedGb}/${sdDrive.totalGb} GB` : typeof sdDrive.tempC === "number" && sdDrive.tempC > 0 ? `${Math.round(sdDrive.tempC)}°C` : "—"}` : "-"}
+              {emmcDrive ? `  eMMC ${emmcDrive.totalGb ? `${emmcDrive.usedGb}/${emmcDrive.totalGb} GB` : "—"}` : ""}
             </button>
           </div>
         </div>

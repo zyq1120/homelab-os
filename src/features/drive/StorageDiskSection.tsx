@@ -6,6 +6,7 @@ import {
 import { useDeferPageUpdate } from "../../engine/pageUpdate.ts";
 import { Button, StatusPulseDot, ToggleSwitch } from "../../components/ui/Primitives";
 import { CapsuleSeg, UniFiSelect } from "../../components/v5/UniFiPrimitives";
+import { wireIdForDriveRoot, type DriveRootKey } from "./driveTypes";
 import {
   errorText,
   fmtBytes,
@@ -16,11 +17,11 @@ import {
   type WakeReport,
 } from "../../components/tools/toolsApi";
 
-export type DiskRoot = "nvme" | "sata";
+export type DiskRoot = DriveRootKey;
 
 export const ROOTS = [
-  { id: "nvme", label: "SD 卡" },
-  { id: "sata", label: "eMMC" },
+  { id: "sd", label: tr("SD 卡") },
+  { id: "emmc", label: "eMMC" },
 ] as const;
 
 export const POWER: Record<string, string> = {
@@ -141,10 +142,13 @@ export function WakeSection({ hdIdleEndpoint = "/api/v1/system/hd-idle" }: { hdI
           <RotateCw size={13} />
         </Button>
       </div>
+      {hdIdle && !hdIdle.available && (
+        <div className="tool-empty">{tr("未配置磁盘休眠（本机无机械盘）")}</div>
+      )}
       {hdIdle?.available && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--u5-r-sm)] border border-[var(--u5-hairline)] bg-[var(--u5-subtle)]/40 px-3 py-2 text-[length:var(--u5-fs-sm)]">
           <div className="flex items-center gap-2">
-            <span className="font-medium text-[var(--u5-ink)]">{tr("机械盘自动休眠")}</span>
+            <span className="font-medium text-[var(--u5-ink)]">{tr("磁盘自动休眠")}</span>
             <span className="font-code text-[var(--u5-ink-3)]">{hdIdle.disk}</span>
           </div>
           <div className="flex items-center gap-2">
@@ -161,7 +165,7 @@ export function WakeSection({ hdIdleEndpoint = "/api/v1/system/hd-idle" }: { hdI
             />
             <ToggleSwitch
               checked={hdIdle.enabled}
-              ariaLabel={tr("切换机械盘自动休眠")}
+              ariaLabel={tr("切换磁盘自动休眠")}
               onChange={() => {
                 if (!savingIdle) void updateHdIdle(!hdIdle.enabled, hdIdle.idleMinutes);
               }}
@@ -185,7 +189,7 @@ export function WakeSection({ hdIdleEndpoint = "/api/v1/system/hd-idle" }: { hdI
 }
 
 export function SmartSection() {
-  const [disk, setDisk] = useState<DiskRoot>("nvme");
+  const [disk, setDisk] = useState<DiskRoot>("sd");
   const [report, setReport] = useState<SmartReport | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -196,7 +200,7 @@ export function SmartSection() {
     setReport(null);
     setError("");
     setLoading(true);
-    getJSON<SmartReport>(`/api/v1/tools/storage/smart?disk=${disk}`, ctrl.signal)
+    getJSON<SmartReport>(`/api/v1/tools/storage/smart?disk=${wireIdForDriveRoot(disk)}`, ctrl.signal)
       .then(setReport)
       .catch((e) => {
         if (!ctrl.signal.aborted) setError(errorText(e));
@@ -228,7 +232,7 @@ export function SmartSection() {
       )}
       {report && report.state !== "active" && (
         <div className="tool-note" data-tone="warn">
-          {tr("机械盘{0}，未读取属性以免唤醒。{1}", POWER[report.state] ?? POWER.unknown, report.attrs.length > 0 ? tr("下方为 {0} 的读数。", fmtTime(report.readAt)) : "")}
+          {tr("磁盘{0}，未读取属性。{1}", POWER[report.state] ?? POWER.unknown, report.attrs.length > 0 ? tr("下方为 {0} 的读数。", fmtTime(report.readAt)) : "")}
         </div>
       )}
       {report && report.attrs.length > 0 && (

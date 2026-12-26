@@ -2816,8 +2816,11 @@ func TestHotspot_ObserveControlFloorplanRatesAndBudget(t *testing.T) {
 	if rec := doOpsJSONReq(ctlMux, http.MethodGet, "/api/v1/control/diagnose", "", client, ""); rec.Code != http.StatusBadRequest {
 		t.Fatalf("control diagnose empty: %d", rec.Code)
 	}
-	if rec := doOpsJSONReq(ctlMux, http.MethodGet, "/api/v1/control/upnp", "", client, ""); rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("control upnp non-router: %d", rec.Code)
+	// No UPnP service on a non-router host reports available=false with
+	// 200, not a 503 that looks like a broken settings page.
+	if rec := doOpsJSONReq(ctlMux, http.MethodGet, "/api/v1/control/upnp", "", client, ""); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"available":false`) {
+		t.Fatalf("control upnp non-router: %d %s", rec.Code, rec.Body.String())
 	}
 
 	// --- routes_floorplan.go & ha_presence.go ---

@@ -245,7 +245,7 @@ function drawVectorCircleFlag(ctx: CanvasRenderingContext2D, code: string | null
   ctx.restore();
 }
 
-function drawN150GatewayGlyph(ctx: CanvasRenderingContext2D, cx: number, cy: number, isDark: boolean, scale = 1) {
+function drawGatewayGlyph(ctx: CanvasRenderingContext2D, cx: number, cy: number, isDark: boolean, scale = 1) {
   ctx.save();
   ctx.translate(cx, cy);
   ctx.scale(scale, scale);
@@ -292,8 +292,9 @@ function drawN150GatewayGlyph(ctx: CanvasRenderingContext2D, cx: number, cy: num
   ctx.stroke();
 
   const portY = top + topH + 3.4;
-  for (let i = 0; i < 4; i++) {
-    const px = left + 8.5 + i * 6.1;
+  // R5C: two onboard RJ45 plus the USB NIC (eth2).
+  for (let i = 0; i < 3; i++) {
+    const px = left + 11.5 + i * 6.1;
     fillRects(ctx, [["#111215", px, portY, 4.6, 4.6]]);
     ctx.strokeStyle = "#8a9099";
     ctx.lineWidth = 0.65;
@@ -465,13 +466,13 @@ function drawRoute(ctx: CanvasRenderingContext2D, meta: SpeedShareMeta, w: numbe
   else drawIspBrandLogo(ctx, meta.carrierId, left, LINE_Y, 26, isDark);
 
   if (meta.kind === "proxy") {
-    drawN150GatewayGlyph(ctx, w / 2, LINE_Y, isDark, 0.9);
+    drawGatewayGlyph(ctx, w / 2, LINE_Y, isDark, 0.9);
     drawVectorCircleFlag(ctx, meta.regionCode, right, LINE_Y, 12, isDark);
     drawMicroDotLine(ctx, left + 20, w / 2 - 23, LINE_Y, pal.up);
     drawMicroDotLine(ctx, w / 2 + 23, right - 19, LINE_Y, pal.up);
     return;
   }
-  drawN150GatewayGlyph(ctx, right - 4, LINE_Y, isDark, 1.05);
+  drawGatewayGlyph(ctx, right - 4, LINE_Y, isDark, 1.05);
   drawMicroDotLine(ctx, left + (meta.kind === "lan" ? 24 : 20), right - 29, LINE_Y, pal.up);
 }
 

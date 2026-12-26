@@ -6,7 +6,7 @@ import { createLiveBaseSnapshot, mergeLiveTelemetry } from "../src/engine/liveAd
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import {
-  armGuard, commitControl, controlStore, formatRemaining, isRandomMac, prepareControl, sqmBody, statusChips,
+  armGuard, commitControl, controlStore, formatRemaining, isRandomMac, prepareControl, sqmBody, statusChips, upnpStateLabel,
 } from "../src/components/control/controlModel.ts";
 
 let vite;
@@ -235,4 +235,11 @@ test("SQM waits for detail, round-trips kbit rates and verifies matching CAKE qu
   const both = sqmBody("both", "45.123", "1200.123");
   assert.equal(sqmEffective({ ...both, queues: [up] }, both), false);
   assert.equal(sqmEffective({ ...both, queues: [up, down] }, both), true);
+});
+
+test("UPnP not configured is a state, not a read failure", () => {
+  assert.equal(upnpStateLabel({ known: false, enabled: false, available: false, leases: [] }, false), "未配置");
+  assert.equal(upnpStateLabel({ known: true, enabled: true, available: true, leases: [] }, false), "0 条");
+  assert.equal(upnpStateLabel(null, true), "读取失败");
+  assert.equal(upnpStateLabel(null, false), "读取中");
 });

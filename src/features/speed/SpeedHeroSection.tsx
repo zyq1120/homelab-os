@@ -492,6 +492,7 @@ export function SpeedHeroSection({
   onStop,
   contractDownMbps,
   contractUpMbps,
+  contractSource,
 }: {
   mode: SpeedMode;
   stage: TestStage;
@@ -520,6 +521,7 @@ export function SpeedHeroSection({
   onStop: () => void;
   contractDownMbps?: number;
   contractUpMbps?: number;
+  contractSource?: string;
   onReset?: () => void;
 }) {
   const isIdle = !running && stage === "idle";
@@ -602,7 +604,7 @@ export function SpeedHeroSection({
                     <span className="shrink-0">{tr("延迟 {0}", livePing != null ? `${livePing.toFixed(1)} ms` : "—")}</span>
                     {liveJitter != null && liveJitter > 0 && <span className="shrink-0">{tr("抖动 {0} ms", liveJitter.toFixed(1))}</span>}
                     {mode === "wan" && contractDownMbps != null && contractDownMbps > 0 && liveDown != null && (
-                      <span className="shrink-0" title={tr("签约 {0}M", contractDownMbps)}>
+                      <span className="shrink-0" title={`${tr("签约 {0}M", contractDownMbps)} / ${tr("来源")} ${!contractSource || contractSource === "unknown" ? tr("未知") : contractSource === "sqm" ? "SQM" : contractSource}`}>
                         {tr("达成率")} ↓{Math.round((liveDown / contractDownMbps) * 100)}%
                         {contractUpMbps != null && contractUpMbps > 0 && liveUp != null ? ` ↑${Math.round((liveUp / contractUpMbps) * 100)}%` : ""}
                       </span>

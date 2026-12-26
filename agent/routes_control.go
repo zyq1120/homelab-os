@@ -370,14 +370,14 @@ func (h controlRoutes) handleControlUPnP(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if !installedRouter {
-		ctlFail(w, errCtlUnavailable)
+		// No UPnP service on this host: report unavailable, not a 503.
+		writeJSON(w, map[string]any{"known": false, "enabled": false, "available": false, "leases": []any{}})
 		return
 	}
 	st := h.deps.UPnPStatus(r.Context())
-	if !st.Known {
-		writeAPIError(w, http.StatusServiceUnavailable, httpx.CodeServiceUnavailable, "UPnP 租约读取不完整")
-		return
-	}
+	// Unknown lease state is reported in-band (known=false,
+	// available=false) with 200; a 503 made the settings page look broken
+	// when the daemon simply had no mappings yet.
 	writeJSON(w, st)
 }
 

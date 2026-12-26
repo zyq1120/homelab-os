@@ -908,29 +908,6 @@ body:has(:is(textarea, input:not([type="checkbox"], [type="radio"], [type="range
   }
 }
 
-/* Unlayered override so .u5-n150-stage cleanly overrides unlayered .bk-drawing in n150.css */
-.u5-n150-stage .bk-drawing {
-  /* Leave 8px clear of the title and ports even at the largest diagonal. */
-  margin-block: -12px;
-  height: auto;
-  aspect-ratio: 1;
-  max-height: 320px;
-  max-width: 100%;
-  overflow: visible;
-  background: transparent;
-}
-
-.u5-n150-stage .bk-drawing:focus:not(:focus-visible) {
-  outline: none;
-}
-
-@media (min-width: 1024px) {
-  .u5-n150-stage .bk-drawing {
-    max-height: 372px;
-    max-width: 540px;
-  }
-}
-
 /* Global custom styling for any legacy embedded form widgets (zero browser-default native chrome!) */
 body select {
   appearance: none;

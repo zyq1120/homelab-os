@@ -7,7 +7,6 @@ import { pollVisible } from "../../engine/visiblePolling";
 import { dayBytesOf, useClientDayBytes } from "../clients/ClientUi";
 import { useCompactLayout } from "../../hooks/useCompactLayout";
 import { shallowEqual, useTelemetrySlice, type TelemetryState } from "../../store/telemetryStore";
-import "../n150.css";
 import { classifyWifiRssi, isWeakWifiRssi, wifiSignalColorVar } from "../../lib/signalTone";
 import { fmtGb, rateSpanLabel } from "./UniFiPrimitives";
 import { OverviewDesktop } from "../../features/overview/OverviewDesktop";
@@ -218,8 +217,8 @@ export function OverviewV5(props: OverviewV5Props) {
     [onlineClients, clientVolume],
   );
 
-  const nvmeDrive = snap.storage.find((d) => d.interface.includes("NVMe")) ?? snap.storage[0];
-  const sataDrive = snap.storage.find((d) => d.interface.includes("SATA")) ?? snap.storage[1];
+  const sdDrive = snap.storage.find((d) => d.interface.includes("SD")) ?? snap.storage[0];
+  const emmcDrive = snap.storage.find((d) => d.interface.includes("eMMC") && d !== sdDrive) ?? snap.storage.find((d) => d !== sdDrive);
   const usLatency = snap.usNodes[0]?.latencyMs;
   const measured = useMemo(
     () => bandClients.filter((c) => typeof c.signalDbm === "number" && c.signalDbm < 0),
@@ -235,7 +234,7 @@ export function OverviewV5(props: OverviewV5Props) {
 
   const shared = {
     ...props, snap, pings, activeTiles, upPorts, runningDocker, chartSeries, total24hGb, proxySharePct,
-    signalDots, nvmeDrive, sataDrive, usLatency, weakWifiCount: bandWeakCount, clientVolume, volumeText,
+    signalDots, sdDrive, emmcDrive, usLatency, weakWifiCount: bandWeakCount, clientVolume, volumeText,
   };
   if (compact) return <OverviewMobile {...shared} onlineCount={onlineClients.length} />;
   return (

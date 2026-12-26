@@ -135,7 +135,7 @@ function OverviewSecurityDnsBlock({
   } else {
     securityMetrics.push({
       label: tr("透明流栈"),
-      value: snap.mihomo.tunStack || "tproxy / fw4",
+      value: snap.mihomo.tunStack || "—",
       tone: snap.mihomo.online ? "text-[var(--u5-ok)]" : "text-[var(--u5-ink-2)]",
     });
   }
@@ -146,7 +146,7 @@ function OverviewSecurityDnsBlock({
       : visibleSecurityMetrics.length === 2
         ? "grid-cols-2"
         : "grid-cols-1";
-  const dnsModeCompact = (snap.dns.mode || "Fake-IP + DoH/DoT").replace(/\s*\([^)]*\)/g, "");
+  const dnsModeCompact = (snap.dns.mode || "—").replace(/\s*\([^)]*\)/g, "");
   const dnsSummaryTail =
     totalProviderRules > 0
       ? tr("{0} 条分流规则", totalProviderRules.toLocaleString())

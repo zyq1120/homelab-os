@@ -187,6 +187,12 @@ func main() {
 	flag.StringVar(&cfg.MihomoURL, "mihomo-url", "http://127.0.0.1:9090", "Mihomo external controller URL")
 	flag.StringVar(&cfg.MihomoSecret, "mihomo-secret", os.Getenv("MIHOMO_SECRET"), "Mihomo external controller secret")
 	flag.Parse()
+	if cfg.MihomoSecret == "" {
+		// OpenClash deployments keep the controller secret in UCI rather
+		// than the agent environment; without it every /connections poll
+		// is a 401 and traffic attribution silently stays at zero.
+		cfg.MihomoSecret = uciValue("openclash.config.dashboard_password")
+	}
 
 	if err := prepareRouter(cfg); err != nil {
 		log.Fatalf("router resource protection: %v", err)

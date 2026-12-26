@@ -1,9 +1,6 @@
 import { tr } from "../../i18n/index.ts";
-import { useState } from "react";
 import type { EthernetPort, FanTelemetry, NetworkSnapshot } from "../../types/network";
 import { DeviceIcon } from "../../components/DeviceIcon";
-import type { Perspective } from "../../components/N150Chassis";
-import { FrontInspector, FrontPorts } from "../../components/N150ChassisTwin";
 import { R5CChassis } from "../../components/R5CChassis";
 import {
   DualAreaChart,
@@ -58,9 +55,6 @@ export function HardwarePortsSection({
   compact: boolean;
   onSelectPort: (id: string) => void;
 }) {
-  const [chassisView] = useState<Perspective>("rear");
-  const [selectedFrontPort, setSelectedFrontPort] = useState<string>("HDMI");
-
   const peakUp = activePortChart.up.length > 0 ? Math.max(...activePortChart.up) : 0;
   const peakDown = activePortChart.down.length > 0 ? Math.max(...activePortChart.down) : 0;
   const chartLabels =
@@ -90,25 +84,15 @@ export function HardwarePortsSection({
                 className={`flex flex-col items-center gap-1 rounded-[var(--u5-r-ctrl)] px-3 py-2 ${activePort?.id === p.id ? "bg-[var(--u5-selected)]" : "hover:bg-[var(--u5-hover)]"}`}>
                 <PortSocketSvg up={p.status !== "down"} speedMbps={p.speedMbps} selected={activePort?.id === p.id} />
                 <span className="u5-mono text-[length:var(--u5-fs-xs)] font-semibold uppercase">{p.id}</span>
-                <span className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{p.id === "eth0" ? "WAN" : p.id === "eth1" ? "LAN" : "USB 网卡"}</span>
+                <span className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{p.id === "eth0" ? "WAN" : p.id === "eth1" ? "LAN" : tr("USB 网卡")}</span>
               </button>
             ))}
           </div>
-          <div className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">USB-C 电源 · HDMI · USB 3.0 · microSD</div>
+          <div className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{tr("USB-C 电源 · HDMI · USB 3.0 · microSD")}</div>
         </div>
       </div>
 
       <div className="flex flex-col gap-2">
-        {chassisView === "front" ? (
-          <div className="bk-twin !flex min-h-[84px] w-full items-center [container-type:inline-size] [&_.bk-front]:!min-h-[84px] [&_.bk-front]:w-full [&_.bk-front]:!pb-0 [&_.bk-front_button]:rounded-[var(--u5-r-ctrl)] [&_.bk-front_button]:px-1 [&_.bk-front_button]:py-1.5 [&_.bk-front_button]:transition [&_.bk-front_button:hover]:bg-[var(--u5-hover)]">
-            <FrontPorts
-              active={selectedFrontPort}
-              select={setSelectedFrontPort}
-              io={snap.router.hardwareIo}
-              artPrefix="hw-front"
-            />
-          </div>
-        ) : (
           <div className="grid min-h-[84px] w-full grid-cols-3 items-center gap-1.5 lg:hidden" role="group" aria-label={tr("R5C 物理网口")}>
             {ports.map((p) => {
               const isSelected = activePort?.id === p.id;
@@ -142,14 +126,9 @@ export function HardwarePortsSection({
               );
             })}
           </div>
-        )}
 
         <div className="flex min-h-[42px] items-center border-t border-[var(--u5-hairline)] pt-2.5">
-          {chassisView === "front" ? (
-            <div className="bk-twin !block w-full [&_.bk-inspector]:!border-t-0 [&_.bk-inspector]:!pt-0">
-              <FrontInspector id={selectedFrontPort} io={snap.router.hardwareIo} />
-            </div>
-          ) : activePort ? (
+          {activePort ? (
             compact ? (
               <div className="flex w-full items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2.5">

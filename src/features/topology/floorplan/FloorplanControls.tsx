@@ -12,6 +12,7 @@ import type { FloorplanViewMode, HeatBand } from "./floorplanCalc";
 export function FloorplanControls({
   viewMode,
   heatBand,
+  has24g = true,
   onHeatBandChange,
   isMoved,
   onResetPins,
@@ -30,6 +31,7 @@ export function FloorplanControls({
 }: {
   viewMode: FloorplanViewMode;
   heatBand: HeatBand;
+  has24g?: boolean;
   onHeatBandChange: (band: HeatBand) => void;
   isMoved: boolean;
   onResetPins: () => void;
@@ -55,7 +57,7 @@ export function FloorplanControls({
           onChange={onHeatBandChange}
           options={[
             { id: "5g", label: "5G" },
-            { id: "2.4g", label: "2.4G" },
+            ...(has24g ? [{ id: "2.4g", label: "2.4G" } as const] : []),
             { id: "off", label: tr("平面") },
           ]}
         />
@@ -64,8 +66,8 @@ export function FloorplanControls({
             <button
               type="button"
               onClick={onResetPins}
-              title={tr("复位路由器位置")}
-              aria-label={tr("复位路由器位置")}
+              title={tr("清除已放置位置")}
+              aria-label={tr("清除已放置位置")}
               className="u5-btn u5-btn-secondary u5-btn-icon"
             >
               <RotateCcw size={13} />

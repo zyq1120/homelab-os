@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
 
 func TestClassifyRuijieTerminal(t *testing.T) {
 	cases := []struct{ name, mac, label, kind string }{
@@ -21,5 +26,29 @@ func TestClassifyRuijieTerminal(t *testing.T) {
 		if label != c.label || kind != c.kind {
 			t.Errorf("%s: got %q/%q want %q/%q", c.name, label, kind, c.label, c.kind)
 		}
+	}
+}
+
+// eWeb reports flow rates already in bits/sec; the agent must pass them
+// through unscaled (a former *8 inflated every terminal and WAN rate).
+func TestRuijieRatesPassThroughBps(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[` +
+			`{"list":[{"mac":"02:00:00:00:01:01","userIp":"198.51.100.19","name":"MiAiSoundbox-LX06","flowUp":"6830","flowDown":"42613","connectType":"wire"}]},` +
+			`{"data":{"wan":{"up":"4677","down":"3066"},"wan1":{"up":"2216","down":"1509"}}}]}`))
+	}))
+	defer srv.Close()
+	c := &ruijieClient{base: srv.URL, sid: "test", http: srv.Client()}
+	st, err := c.fetchLocked(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Terminals) != 1 || st.Terminals[0].UpBps != 6830 || st.Terminals[0].DownBps != 42613 {
+		t.Fatalf("terminal rates scaled: %+v", st.Terminals)
+	}
+	if len(st.WANs) != 2 || st.WANs[0].UpBps != 4677 || st.WANs[0].DownBps != 3066 ||
+		st.WANs[1].UpBps != 2216 || st.WANs[1].DownBps != 1509 {
+		t.Fatalf("wan rates scaled: %+v", st.WANs)
 	}
 }

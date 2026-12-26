@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 )
@@ -110,5 +111,18 @@ func TestUPnPAuditAndRevoke(t *testing.T) {
 		if err := d.revoke(context.Background(), "UDP", 51413); err == nil || len(d.status().Leases) != 0 {
 			t.Errorf("accepted lease file %s", path)
 		}
+	}
+}
+
+// Enabled miniupnpd with no mappings yet has no lease file; that is a
+// known-empty, available state, not a 503.
+func TestUPnPNoLeaseFileIsKnownEmpty(t *testing.T) {
+	d := upnpDeps{
+		uci:  func(k string) string { return map[string]string{"upnpd.config.enabled": "1"}[k] },
+		read: func(string) ([]byte, error) { return nil, os.ErrNotExist },
+	}
+	st := d.status()
+	if !st.Known || !st.Enabled || !st.Available || len(st.Leases) != 0 {
+		t.Fatalf("missing lease file should be known-empty available: %+v", st)
 	}
 }

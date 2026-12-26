@@ -9,14 +9,6 @@
 .observe-dns-list::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) { .observe-spot-node { transition: none; } }
 
-/* Port Manager: activity LED by load, downstream device under each jack */
-.bk-twin .bk-ports button[data-load="idle"] { --port-led: var(--u5-border-strong); }
-.bk-twin .bk-ports button[data-load="busy"] { --port-led: var(--u5-warn); }
-.bk-twin .bk-ports button[data-load="hot"] { --port-led: var(--u5-bad); }
-.bk-ports button:is([data-load="busy"], [data-load="hot"]) .bk-negotiated { color: var(--port-led); }
-.bk-downstream { display: inline-flex; align-items: center; justify-content: center; gap: 1px; height: 18px; font-size: 11px; color: var(--u5-ink-3); }
-.bk-downstream > :first-child:not(span) { transform: scale(0.64); margin: -5px; }
-
 /* DNS query stream and rewrites */
 .observe-dns-list { max-height: 420px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; font-size: 12px; }
 .observe-dns-row { display: grid; grid-template-columns: 58px auto minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 7px 16px; border-top: 1px solid var(--u5-hairline); }

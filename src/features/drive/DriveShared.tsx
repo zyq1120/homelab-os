@@ -2,6 +2,7 @@ import { tr } from "../../i18n/index.ts";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import type { LiveDriveFileEntry, LiveDriveFileRoot } from "../../engine/liveAdapter";
 import { fmtGb } from "../../lib/format";
+import { driveRootKeyFromWire } from "./driveTypes";
 import {
   IconArchive as Archive,
   IconCheck as Check,
@@ -127,7 +128,7 @@ export function DriveRootCards({
               <div className="flex min-w-0 items-center gap-2">
                 <HardDrive size={16} className={selected ? "text-[var(--u5-blue)]" : "text-[var(--u5-ink-3)]"} />
                 <span className="truncate text-[length:var(--u5-fs-base)] font-semibold text-[var(--u5-ink)]">
-                  <span className="sm:hidden">{root.id === "nvme" ? "SD 卡" : "eMMC"}</span>
+                  <span className="sm:hidden">{driveRootKeyFromWire(root.id) === "emmc" ? "eMMC" : tr("SD 卡")}</span>
                   <span className="hidden sm:inline">{root.label}</span>
                 </span>
               </div>

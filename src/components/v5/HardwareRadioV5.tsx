@@ -13,7 +13,6 @@ import {
 } from "../../engine/liveAdapter";
 import { useCompactLayout } from "../../hooks/useCompactLayout";
 import { shallowEqual, useTelemetrySlice, type TelemetryState } from "../../store/telemetryStore";
-import "../n150.css";
 import { MobileGlassHeader, OutlineSeg } from "./UniFiPrimitives";
 import {
   HardwarePortsSection,
@@ -99,7 +98,7 @@ export function HardwareRadioV5({
     return { ...portDirections(activePort.role, rx, tx), labels, hasHistory: true };
   }, [portSeries, activePort, portStepSec]);
 
-  const nvmeDrive = snap.storage.find((d) => d.interface.toLowerCase().includes("nvme")) || snap.storage[0];
+  const sdDrive = snap.storage.find((d) => d.interface.includes("SD")) ?? snap.storage[0];
   const fan = snap.router.fan;
 
   const mobileHeader = compact && (
@@ -165,11 +164,11 @@ export function HardwareRadioV5({
               compact={compact}
               onSelectPort={setSelectedPortId}
             />
-            <HardwareThermalSection snap={snap} fan={fan} nvmeDrive={nvmeDrive} compact={compact} />
+            <HardwareThermalSection snap={snap} fan={fan} sdDrive={sdDrive} compact={compact} />
           </div>
         </div>
 
-        <HardwareSpecsCard snap={snap} fan={fan} nvmeDrive={nvmeDrive} compact={compact} />
+        <HardwareSpecsCard snap={snap} fan={fan} sdDrive={sdDrive} compact={compact} />
 
         <HostServicesCard
           hostKind="gateway"

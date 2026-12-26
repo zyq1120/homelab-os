@@ -243,9 +243,9 @@ func (c *ruijieClient) fetchLocked(ctx context.Context) (*ruijieStatus, error) {
 				FlowUp      string `json:"flowUp"`
 				FlowDown    string `json:"flowDown"`
 				ConnectType string `json:"connectType"`
-	Port        string `json:"port,omitempty"`
-	SSID        string `json:"ssid,omitempty"`
-	RSSI        string `json:"rssi,omitempty"`
+				Port        string `json:"port,omitempty"`
+				SSID        string `json:"ssid,omitempty"`
+				RSSI        string `json:"rssi,omitempty"`
 			} `json:"list"`
 		}
 		if err := json.Unmarshal(data[0], &users); err == nil {
@@ -257,12 +257,13 @@ func (c *ruijieClient) fetchLocked(ctx context.Context) (*ruijieStatus, error) {
 				if name == "" || name == "*" {
 					name = u.UserIP
 				}
-				// flowUp/flowDown are bytes/sec on ReyeeOS.
+				// eWeb flowUp/flowDown and interface up/down are already
+				// bits/sec on ReyeeOS; do not scale them.
 				label, kind, vendor := classifyRuijieTerminal(name, u.MAC)
 				st.Terminals = append(st.Terminals, ruijieTerminal{
 					Name: name, Label: label, Kind: kind, Vendor: vendor,
 					IP: u.UserIP, MAC: u.MAC, ConnectType: u.ConnectType, Port: u.Port, SSID: u.SSID, RSSI: u.RSSI,
-					UpBps: parseRuijieInt(u.FlowUp) * 8, DownBps: parseRuijieInt(u.FlowDown) * 8,
+					UpBps: parseRuijieInt(u.FlowUp), DownBps: parseRuijieInt(u.FlowDown),
 					OnlineSince: parseRuijieInt(u.OnlineTime),
 				})
 			}
@@ -283,7 +284,7 @@ func (c *ruijieClient) fetchLocked(ctx context.Context) (*ruijieStatus, error) {
 			for _, id := range []string{"wan", "wan1"} {
 				if f, ok := flow.Data[id]; ok {
 					st.WANs = append(st.WANs, ruijieWAN{ID: id, Label: labels[id],
-						UpBps: parseRuijieInt(f.Up) * 8, DownBps: parseRuijieInt(f.Down) * 8})
+						UpBps: parseRuijieInt(f.Up), DownBps: parseRuijieInt(f.Down)})
 				}
 			}
 		}

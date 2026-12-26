@@ -9,9 +9,24 @@ export interface TimelineEntry {
   audit?: AuditEvent;
 }
 
+/** One hour of proxy/direct traffic from /api/v1/timeline, bytes per direction. */
+export interface TimelineTrafficPoint {
+  label?: string;
+  ts: number;
+  proxyDown: number;
+  proxyUp: number;
+  directDown: number;
+  directUp: number;
+  conns?: number;
+}
+
 export interface TimelinePage {
   ok: boolean;
   entries: TimelineEntry[];
+  /** Hourly traffic samples in the requested range, oldest first; only hours with samples. */
+  traffic?: TimelineTrafficPoint[];
+  /** Why traffic is empty (e.g. nothing recorded yet); absent when samples exist. */
+  trafficNote?: string;
   next: number;
   devicesSince?: number;
 }
@@ -163,4 +178,34 @@ export function groupByDay(rows: readonly TimelineRow[]): TimelineDay[] {
 /** Newer pages replace what they cover; everything older stays as it was. */
 export function mergeEntries(old: readonly TimelineEntry[], fresh: readonly TimelineEntry[], since: number): TimelineEntry[] {
   return [...fresh, ...old.filter((e) => e.ts < since)];
+}
+
+const trafficBytes = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+
+/** Keeps only well-formed hourly points, oldest first, one per hour. */
+export function sanitizeTraffic(points: readonly TimelineTrafficPoint[] | undefined): TimelineTrafficPoint[] {
+  if (!Array.isArray(points)) return [];
+  const byTs = new Map<number, TimelineTrafficPoint>();
+  for (const p of points) {
+    if (!p || typeof p.ts !== "number" || !Number.isFinite(p.ts) || p.ts <= 0) continue;
+    byTs.set(p.ts, {
+      label: typeof p.label === "string" ? p.label : undefined,
+      ts: p.ts,
+      proxyDown: trafficBytes(p.proxyDown),
+      proxyUp: trafficBytes(p.proxyUp),
+      directDown: trafficBytes(p.directDown),
+      directUp: trafficBytes(p.directUp),
+      conns: trafficBytes(p.conns),
+    });
+  }
+  return [...byTs.values()].sort((a, b) => a.ts - b.ts);
+}
+
+/** Fresh hours replace the hours they cover; older hours stay. Oldest first. */
+export function mergeTraffic(
+  old: readonly TimelineTrafficPoint[],
+  fresh: readonly TimelineTrafficPoint[],
+  since: number,
+): TimelineTrafficPoint[] {
+  return sanitizeTraffic([...old.filter((p) => p.ts < since), ...fresh]);
 }

@@ -227,6 +227,9 @@ export function FloorplanSvgCanvas({
   primaryApId,
   pins,
   heatBand,
+  has24g = true,
+  placingApId,
+  onPlacePoint,
   viewMode,
   field5g,
   field24g,
@@ -247,6 +250,9 @@ export function FloorplanSvgCanvas({
   primaryApId?: string;
   pins: ApCoordsMap;
   heatBand: HeatBand;
+  has24g?: boolean;
+  placingApId?: string | null;
+  onPlacePoint?: (pt: { x: number; y: number }) => void;
   viewMode: FloorplanViewMode;
   field5g: CalibratedBandField;
   field24g: CalibratedBandField;
@@ -354,6 +360,13 @@ export function FloorplanSvgCanvas({
   };
 
   const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (placingApId && onPlacePoint) {
+      const rect = stageRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const pt = toStageMm(rect, e.clientX, e.clientY, metrics);
+      if (pointInPolygon(pt.x, pt.y, layout.outline)) onPlacePoint(pt);
+      return;
+    }
     if (viewMode !== "survey" || draggingApId || capturingAt) return;
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return;
@@ -373,9 +386,13 @@ export function FloorplanSvgCanvas({
           )}
           {probeInfo && (
             <div className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[var(--u5-hairline)] bg-[var(--u5-surface)]/92 px-2.5 py-0.5 u5-mono text-[length:var(--u5-fs-xs)] shadow-xs backdrop-blur-xs">
-              <span className={rssiGrade(probeInfo.s5.rssiDbm).cls}>5G {probeInfo.s5.rssiDbm}</span>
+              <span className={probeInfo.s5.bestAp ? rssiGrade(probeInfo.s5.rssiDbm).cls : "text-[var(--u5-ink-3)]"}>
+                5G {probeInfo.s5.bestAp ? probeInfo.s5.rssiDbm : "—"}
+              </span>
               <span className="text-[var(--u5-ink-3)]">/</span>
-              <span className={rssiGrade(probeInfo.s24.rssiDbm).cls}>2.4G {probeInfo.s24.rssiDbm} dBm</span>
+              <span className={has24g && probeInfo.s24.bestAp ? rssiGrade(probeInfo.s24.rssiDbm).cls : "text-[var(--u5-ink-3)]"}>
+                2.4G {has24g && probeInfo.s24.bestAp ? `${probeInfo.s24.rssiDbm} dBm` : "—"}
+              </span>
             </div>
           )}
         </div>
@@ -392,7 +409,7 @@ export function FloorplanSvgCanvas({
             if (!draggingApId) setProbe(null);
           }}
           style={{ aspectRatio: `${metrics.vbW} / ${metrics.vbH}` }}
-          className={`relative w-full max-w-[530px] select-none touch-pan-y ${viewMode === "survey" ? "cursor-crosshair" : ""}`}
+          className={`relative w-full max-w-[530px] select-none touch-pan-y ${viewMode === "survey" || placingApId ? "cursor-crosshair" : ""}`}
         >
           <FloorplanRoomsLayer layout={layout} metrics={metrics} presenceByRoom={presenceByRoom} />
           <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />

@@ -292,7 +292,7 @@ export interface UsageEntry {
   dir: boolean;
 }
 export interface UsageResult {
-  root: "nvme" | "sata";
+  root: string;
   path: string;
   totalKb: number;
   entries: UsageEntry[];

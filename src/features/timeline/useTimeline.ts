@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { errorText, getJSON } from "../../components/tools/toolsApi";
 import { LiveRefresh, pollVisible } from "../../engine/visiblePolling";
-import { DAY_MS, KEEP_DAYS, dayStart, mergeEntries, shiftDay, type TimelineEntry, type TimelinePage } from "./timelineModel";
+import { DAY_MS, KEEP_DAYS, dayStart, mergeEntries, mergeTraffic, sanitizeTraffic, shiftDay, type TimelineEntry, type TimelinePage, type TimelineTrafficPoint } from "./timelineModel";
 
 const REFRESH_MS = 30_000;
 /** Re-read a little of what is already shown: an event is stored moments after it happened. */
@@ -11,6 +11,8 @@ const MAX_PAGES = 12;
 interface Loaded {
   key: string;
   entries: TimelineEntry[];
+  traffic: TimelineTrafficPoint[];
+  trafficNote: string;
   /** Everything between these two is loaded. */
   from: number;
   to: number;
@@ -19,6 +21,8 @@ interface Loaded {
 
 async function readRange(since: number, until: number, mac: string, signal: AbortSignal) {
   const out: TimelineEntry[] = [];
+  const traffic: TimelineTrafficPoint[] = [];
+  let trafficNote = "";
   let devicesSince = 0;
   let cursor = until;
   for (let n = 0; ; n++) {
@@ -26,10 +30,13 @@ async function readRange(since: number, until: number, mac: string, signal: Abor
     if (mac) q.set("mac", mac);
     const page = await getJSON<TimelinePage>(`/api/v1/timeline?${q}`, signal);
     out.push(...page.entries);
+    traffic.push(...sanitizeTraffic(page.traffic));
+    if (typeof page.trafficNote === "string" && page.trafficNote) trafficNote = page.trafficNote;
     devicesSince = Math.max(devicesSince, page.devicesSince ?? 0);
-    if (!page.next) return { entries: out, from: since, devicesSince };
+    const trafficOut = sanitizeTraffic(traffic);
+    if (!page.next) return { entries: out, traffic: trafficOut, trafficNote: trafficOut.length ? "" : trafficNote, from: since, devicesSince };
     // Report only what was really read, so nothing between is passed off as empty.
-    if (n + 1 >= MAX_PAGES) return { entries: out, from: page.next + 1, devicesSince };
+    if (n + 1 >= MAX_PAGES) return { entries: out, traffic: trafficOut, trafficNote: trafficOut.length ? "" : trafficNote, from: page.next + 1, devicesSince };
     cursor = page.next;
   }
 }
@@ -60,9 +67,12 @@ export function useTimeline(mac: string) {
     try {
       const got = await readRange(since, to, mac, ctrl.signal);
       if (ctrl.signal.aborted) return;
+      const traffic = have ? mergeTraffic(have.traffic, got.traffic, since) : got.traffic;
       put({
         key,
         entries: have ? mergeEntries(have.entries, got.entries, since) : got.entries,
+        traffic,
+        trafficNote: traffic.length ? "" : got.trafficNote || have?.trafficNote || "",
         from: have ? have.from : got.from,
         to,
         devicesSince: got.devicesSince || (have?.devicesSince ?? 0),
@@ -92,9 +102,12 @@ export function useTimeline(mac: string) {
         const now = dataRef.current;
         // A refresh may have added newer events meanwhile; another device makes this answer moot.
         if (!now || now.key !== key || now.from !== have.from) return;
+        const traffic = mergeTraffic(got.traffic, now.traffic, now.from);
         put({
           ...now,
           entries: [...now.entries, ...got.entries],
+          traffic,
+          trafficNote: traffic.length ? "" : now.trafficNote || got.trafficNote,
           from: got.from,
           devicesSince: Math.max(now.devicesSince, got.devicesSince),
         });
@@ -110,6 +123,8 @@ export function useTimeline(mac: string) {
   return {
     /** The previous selection stays visible until the new one arrives. */
     entries: (current ?? data)?.entries ?? [],
+    traffic: (current ?? data)?.traffic ?? [],
+    trafficNote: (current ?? data)?.trafficNote ?? "",
     from: (current ?? data)?.from ?? 0,
     devicesSince: current?.devicesSince ?? 0,
     ready: Boolean(current),

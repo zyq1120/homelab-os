@@ -51,7 +51,7 @@ const OUI_TABLE: Record<string, OuiVendorInfo> = {
   "BC:04:35": { vendorId: "toshiba", vendorName: "Toshiba / Midea Appliance", shortName: "Toshiba", country: "JP", accent: "#E60012" },
   "00:E0:4C": { vendorId: "realtek", vendorName: "Realtek USB-C / 2.5GbE", shortName: "Realtek", country: "TW", accent: "#00A4EF" },
   "14:B5:CD": { vendorId: "microsoft", vendorName: "Windows Laptop", shortName: "Windows", country: "US", accent: "#00A4EF" },
-  "00:E0:B4": { vendorId: "intel", vendorName: "BKHD H31XF-N150", shortName: "BKHD", country: "CN", accent: "#006FFF" },
+  "00:E0:B4": { vendorId: "intel", vendorName: "Intel", shortName: "Intel", country: "CN", accent: "#006FFF" },
   "00:15:5D": { vendorId: "microsoft", vendorName: "Microsoft / Windows PC", shortName: "Windows", country: "US", accent: "#00A4EF" },
   "98:E0:D9": { vendorId: "sony", vendorName: "Sony Corporation", shortName: "Sony", country: "JP", accent: "#38BDF8" },
   "00:1B:21": { vendorId: "intel", vendorName: "Intel Corporate (I226-V)", shortName: "Intel", country: "US", accent: "#0071C5" },

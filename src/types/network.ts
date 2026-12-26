@@ -188,8 +188,9 @@ interface USBSlot {
   state: "connected" | "empty" | "unknown";
 }
 export interface HardwareIOTelemetry {
-  usb2Slots: [USBSlot, USBSlot];
-  usb3Slots: [USBSlot, USBSlot];
+  /** Legacy speed-grouped logical slots; R5C UI derives sockets from usbDevices. */
+  usb2Slots?: [USBSlot, USBSlot];
+  usb3Slots?: [USBSlot, USBSlot];
   usbDevices: HardwareUSBDevice[];
   hdmi: "connected" | "disconnected" | "unknown";
   dp: "connected" | "disconnected" | "unknown";
@@ -353,7 +354,7 @@ export interface StorageDrive {
   name: string;
   model: string;
   busType: "Built-in" | "External";
-  interface: "M.2 NVMe" | "Internal SATA 3.0" | "USB 3.0 (nofail)" | "SD 卡" | "eMMC";
+  interface: "USB 3.0 (nofail)" | "SD 卡" | "eMMC" | "—";
   mountPoint: string;
   filesystem: string;
   role: string;
@@ -427,6 +428,14 @@ export interface ActiveAppsSummary {
 
 export type SnapshotFreshness = "connecting" | "live" | "paused" | "stale";
 
+/** One board temperature sensor as the agent reports it; unavailable hardware has no value. */
+export interface SensorTelemetry {
+  id: string;
+  label: string;
+  tempC?: number | null;
+  available: boolean;
+}
+
 export interface NetworkSnapshot {
   freshness: SnapshotFreshness;
   flowsFreshness?: "live" | "stale";
@@ -479,7 +488,16 @@ export interface NetworkSnapshot {
     ispDisplay?: string;
     ispAsn?: string;
     ispCarrierId?: "telecom" | "unicom" | "mobile" | "other";
+    /** Contract download rate from the agent; 0 means not configured (unknown), never a guessed plan. */
     ispPeakMbps: number;
+    contractDownMbps?: number;
+    contractUpMbps?: number;
+    /** Where the contract rates came from: "site.json", "sqm" or "unknown". */
+    contractSource?: string;
+    /** Interface carrying the WAN IPv4, e.g. pppoe-WAN. */
+    wanIface?: string;
+    wanState?: "dialed" | "not-dialed" | "unknown";
+    sensors?: SensorTelemetry[];
     publicState: string;
   };
   apNodes: ApRadioNode[];
@@ -511,9 +529,12 @@ export interface NetworkSnapshot {
     hwOffloadDisabled: boolean;
   };
   dns: {
-    mode: "Fake-IP (198.18.0.1/16) + DoH/DoT";
+    mode: string;
     upstreamCn: string;
+    /** Mihomo fallback list when the core is the resolver; "—" when there is none. */
     upstreamGlobal: string;
+    servers?: string[];
+    source?: string;
     cacheHitPct: number;
     avgResolveMs: number;
     localRecordCount: number;

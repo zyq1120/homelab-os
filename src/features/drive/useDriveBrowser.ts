@@ -263,7 +263,7 @@ function useDriveRenameController(params: {
     [roots, renameTargetRoot],
   );
   const renameCaseInsensitive = frozenTarget
-    ? (renameTargetRootObj?.filesystem || (renameTargetRoot === "sata" ? "exfat" : "ext4")) === "exfat"
+    ? (renameTargetRootObj?.filesystem || "ext4") === "exfat"
     : caseInsensitiveFS;
   const renamePlan = useMemo(
     () => computeRenamePlan(renameTargetEntries, rename, renameAllEntries, renameCaseInsensitive),
@@ -841,7 +841,7 @@ export function useDriveBrowser(initialRoot: string, onRootRestored?: (root: str
     (rootId: string) => nav.roots.find((r) => r.id === rootId)?.label ?? rootId,
     [nav.roots],
   );
-  const caseInsensitiveFS = (activeRootObj?.filesystem || (nav.activeRoot === "sata" ? "exfat" : "ext4")) === "exfat";
+  const caseInsensitiveFS = (activeRootObj?.filesystem || "ext4") === "exfat";
 
   const renameCtrl = useDriveRenameController({
     activeRoot: nav.activeRoot,

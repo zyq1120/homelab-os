@@ -1,7 +1,7 @@
 import { tr } from "../../i18n/index.ts";
 import type { MouseEvent as ReactMouseEvent, RefObject } from "react";
 import type { LiveDriveFileEntry, LiveDriveFileRoot } from "../../engine/liveAdapter";
-import type { DriveSortCol } from "./driveTypes";
+import { driveRootKeyFromWire, type DriveSortCol } from "./driveTypes";
 import { CapsuleSeg } from "../../components/v5/UniFiPrimitives";
 import {
   IconArrowLeft as ArrowLeft,
@@ -75,7 +75,7 @@ function DriveMobileToolbar(p: DriveToolbarProps) {
             className="inline-flex min-w-0 items-center gap-1 truncate font-semibold text-[var(--u5-ink)] disabled:cursor-default"
           >
             <span className="truncate">
-              {p.breadcrumbs.at(-1)?.name ?? (p.activeRoot === "nvme" ? tr("SD 卡数据卷") : tr("eMMC 数据卷"))}
+              {p.breadcrumbs.at(-1)?.name ?? (driveRootKeyFromWire(p.activeRoot) === "emmc" ? tr("eMMC 数据卷") : tr("SD 卡数据卷"))}
             </span>
             {p.breadcrumbs.length > 0 && (
               <ChevronDown
@@ -236,7 +236,7 @@ function DriveDesktopToolbar(p: DriveToolbarProps) {
                 : "text-[var(--u5-ink-2)] hover:bg-[var(--u5-hover)] hover:text-[var(--u5-ink)]"
             }`}
           >
-            {p.activeRootObj?.label || (p.activeRoot === "sata" ? tr("数据盘") : tr("应用盘"))}
+            {p.activeRootObj?.label || (driveRootKeyFromWire(p.activeRoot) === "emmc" ? tr("eMMC 数据卷") : tr("SD 卡数据卷"))}
           </button>
           {p.breadcrumbs.map((crumb, idx) => (
             <div key={crumb.path} className="flex min-w-0 items-center gap-1">

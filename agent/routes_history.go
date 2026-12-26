@@ -24,19 +24,17 @@ func (h historyRoutes) register(mux *http.ServeMux) {
 const maxSpeedTestBytes = 1 << 40
 
 // contractRates resolves the carrier plan rates for the achievement
-// percentage: site config wins, down defaults to 1000 Mbps, up falls
-// back to the SQM cake upload limit (0 = unknown, percentage hidden).
-func (a *Agent) contractRates() (downMbps, upMbps float64) {
-	var cfg struct{ ContractDownMbps, ContractUpMbps float64 }
+// percentage from site.json speedTest contract only; up falls back to the
+// SQM cake upload limit. Unconfigured rates stay 0 (unknown, percentage
+// hidden) instead of a hard-coded plan, and source names the origin.
+func (a *Agent) contractRates() (downMbps, upMbps float64, source string) {
 	if site := a.siteConfig(); site != nil {
-		cfg.ContractDownMbps = site.SpeedTest.ContractDownMbps
-		cfg.ContractUpMbps = site.SpeedTest.ContractUpMbps
+		downMbps = site.SpeedTest.ContractDownMbps
+		upMbps = site.SpeedTest.ContractUpMbps
 	}
-	downMbps = cfg.ContractDownMbps
-	if downMbps <= 0 {
-		downMbps = 1000
+	if downMbps > 0 || upMbps > 0 {
+		source = "site.json"
 	}
-	upMbps = cfg.ContractUpMbps
 	if upMbps <= 0 {
 		sqm := a.cache.sqmState
 		if sqm.UpKbps <= 0 {
@@ -44,14 +42,20 @@ func (a *Agent) contractRates() (downMbps, upMbps float64) {
 		}
 		if sqm.UpKbps > 0 {
 			upMbps = float64(sqm.UpKbps) / 1000
+			if source == "" {
+				source = "sqm"
+			}
 		}
 	}
-	return downMbps, upMbps
+	if source == "" {
+		source = "unknown"
+	}
+	return downMbps, upMbps, source
 }
 
 // decorateSpeedHistory fills achievement percentages on WAN records.
 func (a *Agent) decorateSpeedHistory(list []SpeedHistoryItem) []SpeedHistoryItem {
-	down, up := a.contractRates()
+	down, up, _ := a.contractRates()
 	for i := range list {
 		if list[i].Type != "wan" {
 			continue
@@ -80,8 +84,8 @@ func (h historyRoutes) handleSpeedHistory(w http.ResponseWriter, r *http.Request
 			writeAPIError(w, http.StatusInternalServerError, httpx.CodeInternalError, "读取测速历史失败")
 			return
 		}
-		down, up := a.contractRates()
-		writeJSON(w, map[string]any{"ok": true, "items": a.decorateSpeedHistory(list), "contractDownMbps": down, "contractUpMbps": up})
+		down, up, source := a.contractRates()
+		writeJSON(w, map[string]any{"ok": true, "items": a.decorateSpeedHistory(list), "contractDownMbps": down, "contractUpMbps": up, "contractSource": source})
 	case http.MethodPost:
 		var item SpeedHistoryItem
 		if err := decodeJSONBody(w, r, &item, 16*1024); err != nil {

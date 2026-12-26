@@ -30,7 +30,6 @@ import {
   buildSurveyClientOptions,
   buildWirePinsPayload,
   clearStoredLayout,
-  computeDefaultPinsForLayout,
   computeRoomCoverage,
   computeStageMetrics,
   getPrimaryApNode,
@@ -55,10 +54,12 @@ import { FloorplanSvgCanvas } from "../features/topology/floorplan/FloorplanSvgC
 function FloorplanEmptyState({
   loading,
   error,
+  serverDefaultOnly,
   onImportClick,
 }: {
   loading: boolean;
   error: string | null;
+  serverDefaultOnly?: boolean;
   onImportClick: () => void;
 }) {
   return (
@@ -74,7 +75,9 @@ function FloorplanEmptyState({
           {!loading && (
             <>
               <p className="mt-1.5 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
-                {tr("可导入 JSON 户型配置文件，或在站点根目录部署 floorplan-layout.json")}
+                {serverDefaultOnly
+                  ? tr("服务端只有默认户型与默认点位，未展示。导入你的户型 JSON 后显示。")
+                  : tr("可导入 JSON 户型配置文件，或在站点根目录部署 floorplan-layout.json")}
               </p>
               <button
                 type="button"
@@ -89,6 +92,37 @@ function FloorplanEmptyState({
           )}
         </section>
       </div>
+    </div>
+  );
+}
+
+
+function UnplacedApNotice({
+  aps,
+  placingApId,
+  onToggle,
+}: {
+  aps: NetworkSnapshot["apNodes"];
+  placingApId: string | null;
+  onToggle: (id: string | null) => void;
+}) {
+  if (aps.length === 0) return null;
+  return (
+    <div className="ui-panel flex flex-wrap items-center gap-2 px-4 py-2.5 text-[length:var(--u5-fs-sm)]">
+      <span className="text-[var(--u5-ink-2)]">
+        {placingApId ? tr("点按户型图放置所选 AP") : tr("未放置位置的 AP 不显示、不参与信号推演")}
+      </span>
+      {aps.map((ap) => (
+        <button
+          key={ap.id}
+          type="button"
+          aria-pressed={placingApId === ap.id}
+          onClick={() => onToggle(placingApId === ap.id ? null : ap.id)}
+          className={`u5-btn ${placingApId === ap.id ? "u5-btn-primary" : "u5-btn-secondary"}`}
+        >
+          {tr("放置 {0}", ap.name || ap.id)}
+        </button>
+      ))}
     </div>
   );
 }
@@ -127,11 +161,19 @@ export function HomeFloorplan({
     local: loadPinsMap(),
     remote: null,
   }));
-  const [rf, setRf] = useState<{ surveys: FloorplanSurveyRecord[]; txPower5g: number; txPower24g: number }>({
+  const [rf, setRf] = useState<{ surveys: FloorplanSurveyRecord[]; txPower5g: number | null; txPower24g: number | null }>({
     surveys: [],
-    txPower5g: 31,
-    txPower24g: 28,
+    txPower5g: null,
+    txPower24g: null,
   });
+  // Whether the agent holds user-saved pins. A server layout is only shown
+  // once this is known to be the user's own configuration, never the
+  // shipped default floor plan with default pins.
+  const [pinConfig, setPinConfig] = useState<{ loaded: boolean; isDefault: boolean | null }>({
+    loaded: false,
+    isDefault: null,
+  });
+  const [placingApId, setPlacingApId] = useState<string | null>(null);
   const [surveyUi, setSurveyUi] = useState<{
     clientMac: string;
     needManualClient: boolean;
@@ -149,12 +191,31 @@ export function HomeFloorplan({
       if (active) setLayoutState((prev) => ({ ...prev, server: remoteLayout, loading: false }));
     });
     void fetchFloorplanConfig().then((remote) => {
-      if (!active || !remote) return;
+      if (!active) return;
+      if (!remote) {
+        setPinConfig({ loaded: true, isDefault: null });
+        return;
+      }
+      setPinConfig({ loaded: true, isDefault: remote.isDefault });
+      setRf({ surveys: remote.surveys, txPower5g: remote.txPower5gDbm, txPower24g: remote.txPower24gDbm });
+      if (remote.isDefault) {
+        // Default pins are not the user's: never merge or cache them, and
+        // purge copies an older build may have written to localStorage.
+        setPinState((prev) => {
+          const local = { ...prev.local };
+          for (const [key, coord] of Object.entries(local)) {
+            const def = remote.pins[key];
+            if (def && def.x === coord.x && def.y === coord.y) delete local[key];
+          }
+          try { localStorage.setItem(STORAGE_PINS_KEY, JSON.stringify(local)); } catch (err) { void err; }
+          return { local, remote: null };
+        });
+        return;
+      }
       setPinState((prev) => ({
         local: Object.keys(remote.pins).length > 0 ? { ...prev.local, ...remote.pins } : prev.local,
         remote: remote.pins,
       }));
-      setRf({ surveys: remote.surveys, txPower5g: remote.txPower5gDbm, txPower24g: remote.txPower24gDbm });
       if (Object.keys(remote.pins).length > 0) {
         try { localStorage.setItem(STORAGE_PINS_KEY, JSON.stringify(remote.pins)); } catch (err) { void err; }
       }
@@ -183,10 +244,10 @@ export function HomeFloorplan({
     );
   }, [live]);
 
-  const layout = layoutState.custom ?? layoutState.server;
+  const layout = layoutState.custom ?? (pinConfig.isDefault === false ? layoutState.server : null);
+  const serverDefaultOnly = !layoutState.custom && Boolean(layoutState.server) && pinConfig.loaded && pinConfig.isDefault !== false;
   const metrics = useMemo(() => (layout ? computeStageMetrics(layout) : null), [layout]);
   const primaryApId = getPrimaryApNode(snap.apNodes)?.id;
-  const defaultPins = useMemo(() => (layout ? computeDefaultPinsForLayout(snap.apNodes, layout) : {}), [snap.apNodes, layout]);
   const resolvedPins = useMemo(
     () => (layout ? resolveApPinsForLayout(snap.apNodes, layout, pinState.local, pinState.remote) : {}),
     [snap.apNodes, layout, pinState.local, pinState.remote],
@@ -299,27 +360,39 @@ export function HomeFloorplan({
       <>
         {hiddenFileInput}
         {toolbar?.(null)}
-        <FloorplanEmptyState loading={layoutState.loading} error={layoutState.error} onImportClick={() => fileInputRef.current?.click()} />
+        <FloorplanEmptyState
+          loading={layoutState.loading || (!layoutState.custom && Boolean(layoutState.server) && !pinConfig.loaded)}
+          error={layoutState.error}
+          serverDefaultOnly={serverDefaultOnly}
+          onImportClick={() => fileInputRef.current?.click()}
+        />
       </>
     );
   }
 
-  const isMoved = snap.apNodes.some((ap) => {
-    const cur = resolvedPins[ap.id];
-    const def = defaultPins[ap.id];
-    return Boolean(cur && def && (cur.x !== def.x || cur.y !== def.y));
-  });
+  const isMoved = Object.keys(resolvedPins).length > 0;
+  const unplacedAps = snap.apNodes.filter((ap) => !resolvedPins[ap.id]);
+  // 2.4G is only shown with real evidence (a reported 2.4G channel, a
+  // measured 2.4G TX power, or a client actually on 2.4G). The R5C radio
+  // itself is 5GHz-only, so there is no assumed 2.4G heat map.
+  const has24g =
+    rf.txPower24g !== null ||
+    snap.apNodes.some((ap) => ap.channel24g.trim().length > 0) ||
+    snap.clients.some((c) => c.online && c.band === "2.4g");
+  const heatBand: HeatBand = ui.heatBand === "2.4g" && !has24g ? "5g" : ui.heatBand;
   const activeSurveys = rf.surveys.filter((s) => !s.stale);
-  const activeCalSummary = ui.heatBand === "2.4g" ? field24g.summary : field5g.summary;
-  const calBadgeText = activeCalSummary.mode === "calibrated" ? tr("实测校准 {0} 点", activeCalSummary.activeCount) : tr("模型推演");
+  const activeCalSummary = heatBand === "2.4g" ? field24g.summary : field5g.summary;
+  const activeTxPower = heatBand === "2.4g" ? rf.txPower24g : rf.txPower5g;
+  const calBadgeText = `${activeCalSummary.mode === "calibrated" ? tr("实测校准 {0} 点", activeCalSummary.activeCount) : tr("模型推演")} / ${tr("发射功率")} ${activeTxPower !== null ? `${activeTxPower} dBm` : "—"}`;
 
   const controls = (
     <FloorplanControls
       viewMode={ui.viewMode}
-      heatBand={ui.heatBand}
+      heatBand={heatBand}
+      has24g={has24g}
       onHeatBandChange={(heatBand) => setUi((prev) => ({ ...prev, heatBand }))}
       isMoved={isMoved}
-      onResetPins={() => { setPinState({ local: defaultPins, remote: defaultPins }); persistPins(defaultPins); }}
+      onResetPins={() => { setPinState({ local: {}, remote: null }); persistPins({}); }}
       onSwitchViewMode={(next) => {
         setUi((prev) => ({ ...prev, viewMode: next, heatBand: next === "survey" && prev.heatBand === "off" ? "5g" : prev.heatBand }));
         setSurveyUi((prev) => ({ ...prev, feedback: null, needManualClient: next === "browse" ? false : prev.needManualClient }));
@@ -367,17 +440,26 @@ export function HomeFloorplan({
           {layoutState.error && (
             <div className="ui-panel px-4 py-2 text-[length:var(--u5-fs-xs)] font-medium text-[var(--u5-bad)]">{layoutState.error}</div>
           )}
+          <UnplacedApNotice aps={unplacedAps} placingApId={placingApId} onToggle={setPlacingApId} />
           <div className="grid gap-4 lg:grid-cols-12">
             <FloorplanSvgCanvas
               layout={layout} metrics={metrics} ports={snap.ports} apNodes={snap.apNodes} primaryApId={primaryApId}
-              pins={resolvedPins} heatBand={ui.heatBand} viewMode={ui.viewMode} field5g={field5g} field24g={field24g}
+              pins={resolvedPins} heatBand={heatBand} has24g={has24g} viewMode={ui.viewMode} field5g={field5g} field24g={field24g}
+              placingApId={placingApId}
+              onPlacePoint={(pt) => {
+                if (!placingApId) return;
+                const next = { ...resolvedPins, [placingApId]: pt };
+                setPinState((prev) => ({ ...prev, local: next }));
+                persistPins(next);
+                setPlacingApId(null);
+              }}
               presenceByRoom={presenceByRoom} activeSurveys={activeSurveys} capturingAt={surveyUi.capturingAt} savedNotice={ui.savedNotice}
               footer={ui.viewMode === "browse" ? <FloorplanLegend /> : undefined}
               onPinsChange={(next) => setPinState((prev) => ({ ...prev, local: next }))} onPinsCommit={persistPins}
               onCapturePoint={(pt) => void handleCapturePoint(pt)} onRemoveSurvey={(id, e) => void handleRemoveSurvey(id, e)}
             />
             <div className="space-y-4 lg:col-span-5">
-              <FloorplanCoverageMatrix roomCoverage={roomCoverage} calMode={activeCalSummary.mode} calBadgeText={calBadgeText} apNodes={snap.apNodes} />
+              <FloorplanCoverageMatrix roomCoverage={roomCoverage} calMode={activeCalSummary.mode} calBadgeText={calBadgeText} apNodes={snap.apNodes} has24g={has24g} />
               <FloorplanPresencePanel sensors={presence.sensors} nowSec={presence.nowSec} />
               <section className="ui-panel overflow-hidden">
                 <div className="flex items-center justify-between gap-2 px-4 py-3 ui-hairline-b">

@@ -4,6 +4,7 @@ import { fmtBytes, fmtDiskRate, fmtGb, isValidNum } from "../../lib/format";
 export { fmtDiskRate };
 import { IconFolderOpen as FolderOpen } from "../../components/v5/KubaiIcons";
 import { DriveActivityLeds } from "../../components/v5/UniFiPrimitives";
+import type { DriveRootKey } from "./driveTypes";
 
 export interface HdIdleSummary {
   available?: boolean;
@@ -17,9 +18,9 @@ export function isSystemOverlayDrive(d: StorageDrive): boolean {
   return hay.includes("overlay") || hay.includes("系统") || d.mountPoint === "/" || d.mountPoint === "/overlay";
 }
 
-export function getDriveRootKey(d: StorageDrive): "nvme" | "sata" {
-  const isSata = d.interface.toLowerCase().includes("sata") || d.mountPoint.includes("sata");
-  return isSata ? "sata" : "nvme";
+export function getDriveRootKey(d: StorageDrive): DriveRootKey {
+  const hay = `${d.interface} ${d.id} ${d.mountPoint} ${d.model}`.toLowerCase();
+  return hay.includes("emmc") || hay.includes("mmcblk2") ? "emmc" : "sd";
 }
 
 export function fmtDiskPeak(mbs: number | undefined | null): string {
@@ -30,7 +31,7 @@ export function fmtDiskPeak(mbs: number | undefined | null): string {
 function shortenDriveModel(model?: string): string {
   if (!model) return "";
   const compact = model
-    .replace(/\b(?:Solid State Drive|SSD|NVMe|M\.2|PCIe|2\.5(?:"|in)?)\b/gi, "")
+    .replace(/\b(?:Solid State Drive|SSD|M\.2|PCIe)\b/gi, "")
     .replace(/\s+/g, " ")
     .trim();
   return compact || model.trim();
@@ -181,88 +182,6 @@ export function EmmcChipShape({ capacity }: { capacity?: string }) {
   );
 }
 
-export function NvmeM2CadWireframe() {
-  const shortPins = [5.2, 7.6, 10.0, 12.4, 14.2];
-  const longPins = Array.from({ length: 14 }, (_, i) => +(21.8 + i * 3.0).toFixed(1));
-  return (
-    <svg viewBox="0 0 242 68" className="h-full w-full text-[var(--u5-ink-2)]" fill="none" aria-hidden="true">
-      <g transform="translate(1,1)">
-        <path
-          d="M12 1 H237 C238.7 1 240 2.3 240 4 V27.7 A5.3 5.3 0 0 0 240 38.3 V62 C240 63.7 238.7 65 237 65 H12 V63 H2 C0.9 63 0 62.1 0 61 V20.4 C0 19.6 0.6 19.2 1.4 19.2 H12 V15.6 H1.4 C0.6 15.6 0 15.1 0 14.3 V4.2 C0 3.3 0.8 2.8 1.8 2.8 H12 V1 Z"
-          stroke="currentColor"
-          strokeOpacity={0.55}
-          strokeWidth={1.45}
-          fill="currentColor"
-          fillOpacity={0.035}
-        />
-        <line x1={12} y1={3} x2={12} y2={63} stroke="currentColor" strokeOpacity={0.32} strokeWidth={1} strokeDasharray="2 2" />
-        {shortPins.map((y) => (
-          <line key={`s-${y}`} x1={1.8} y1={y} x2={10.2} y2={y} stroke="currentColor" strokeOpacity={0.5} strokeWidth={1.15} />
-        ))}
-        {longPins.map((y) => (
-          <line key={`l-${y}`} x1={1.8} y1={y} x2={10.2} y2={y} stroke="currentColor" strokeOpacity={0.5} strokeWidth={1.15} />
-        ))}
-        <rect x={20} y={10} width={12} height={14} rx={1.5} stroke="currentColor" strokeOpacity={0.34} strokeWidth={1.1} />
-        <rect x={20} y={42} width={12} height={14} rx={1.5} stroke="currentColor" strokeOpacity={0.34} strokeWidth={1.1} />
-        <rect x={42} y={15} width={36} height={36} rx={2.5} stroke="currentColor" strokeOpacity={0.46} strokeWidth={1.25} />
-        <rect x={47} y={20} width={26} height={26} rx={1.5} stroke="currentColor" strokeOpacity={0.3} strokeWidth={1} />
-        <circle cx={46} cy={19} r={1.4} fill="currentColor" fillOpacity={0.52} />
-        <rect x={88} y={18} width={24} height={30} rx={2} stroke="currentColor" strokeOpacity={0.34} strokeWidth={1.1} />
-        <rect x={122} y={8} width={46} height={50} rx={2.5} stroke="currentColor" strokeOpacity={0.46} strokeWidth={1.25} />
-        <rect x={176} y={8} width={46} height={50} rx={2.5} stroke="currentColor" strokeOpacity={0.46} strokeWidth={1.25} />
-        <path d="M78 24 H88 M78 33 H88 M78 42 H88 M112 27 H122 M112 39 H122 M168 33 H176" stroke="currentColor" strokeOpacity={0.3} strokeWidth={1} />
-        <path d="M240 24.5 A8.5 8.5 0 0 0 240 41.5" stroke="currentColor" strokeOpacity={0.48} strokeWidth={1.2} strokeDasharray="2 1.8" />
-      </g>
-    </svg>
-  );
-}
-
-export function Sata25HddCadWireframe({ awake }: { awake: boolean }) {
-  return (
-    <svg viewBox="0 0 202 142" className="h-full w-full text-[var(--u5-ink-2)]" fill="none" aria-hidden="true">
-      <g transform="translate(1,1)">
-        <rect
-          x={1}
-          y={1}
-          width={198}
-          height={138}
-          rx={9}
-          stroke="currentColor"
-          strokeOpacity={0.55}
-          strokeWidth={1.55}
-          fill="currentColor"
-          fillOpacity={0.035}
-        />
-        <rect x={7} y={7} width={182} height={126} rx={5.5} stroke="currentColor" strokeOpacity={0.32} strokeWidth={1.05} />
-        <circle cx={72} cy={70} r={56} stroke="currentColor" strokeOpacity={0.48} strokeWidth={1.35} />
-        <circle cx={72} cy={70} r={44} stroke="currentColor" strokeOpacity={0.32} strokeWidth={1} strokeDasharray={awake ? "10 6" : "3 4"} />
-        <circle cx={72} cy={70} r={31} stroke="currentColor" strokeOpacity={0.28} strokeWidth={0.95} />
-        <circle cx={72} cy={70} r={16} stroke="currentColor" strokeOpacity={0.5} strokeWidth={1.25} />
-        <circle cx={72} cy={70} r={6} stroke="currentColor" strokeOpacity={0.5} strokeWidth={1.15} />
-        <circle cx={72} cy={59} r={1.5} fill="currentColor" fillOpacity={0.48} />
-        <circle cx={81.5} cy={64.5} r={1.5} fill="currentColor" fillOpacity={0.48} />
-        <circle cx={81.5} cy={75.5} r={1.5} fill="currentColor" fillOpacity={0.48} />
-        <circle cx={72} cy={81} r={1.5} fill="currentColor" fillOpacity={0.48} />
-        <circle cx={62.5} cy={75.5} r={1.5} fill="currentColor" fillOpacity={0.48} />
-        <circle cx={62.5} cy={64.5} r={1.5} fill="currentColor" fillOpacity={0.48} />
-        <path d="M148 96 C156 106 168 112 178 108 C182 95 180 80 172 72 L159 82 Z" stroke="currentColor" strokeOpacity={0.34} strokeWidth={1.15} />
-        <circle cx={150} cy={86} r={10.5} stroke="currentColor" strokeOpacity={0.5} strokeWidth={1.3} />
-        <circle cx={150} cy={86} r={4} stroke="currentColor" strokeOpacity={0.5} strokeWidth={1.1} />
-        <path d="M142 80 L98 54 L103 48 L149 76" stroke="currentColor" strokeOpacity={0.52} strokeWidth={1.3} strokeLinejoin="round" />
-        <circle cx={100} cy={51} r={2.2} stroke="currentColor" strokeOpacity={0.5} strokeWidth={1.1} />
-        <circle cx={16} cy={16} r={3.4} stroke="currentColor" strokeOpacity={0.38} strokeWidth={1.1} />
-        <circle cx={16} cy={124} r={3.4} stroke="currentColor" strokeOpacity={0.38} strokeWidth={1.1} />
-        <circle cx={134} cy={16} r={3.2} stroke="currentColor" strokeOpacity={0.38} strokeWidth={1.1} />
-        <circle cx={134} cy={124} r={3.2} stroke="currentColor" strokeOpacity={0.38} strokeWidth={1.1} />
-        <circle cx={180} cy={16} r={3.4} stroke="currentColor" strokeOpacity={0.38} strokeWidth={1.1} />
-        <circle cx={180} cy={124} r={3.4} stroke="currentColor" strokeOpacity={0.38} strokeWidth={1.1} />
-        <rect x={193} y={26} width={5.5} height={28} rx={1} stroke="currentColor" strokeOpacity={0.5} strokeWidth={1.25} />
-        <rect x={193} y={60} width={5.5} height={48} rx={1} stroke="currentColor" strokeOpacity={0.5} strokeWidth={1.25} />
-      </g>
-    </svg>
-  );
-}
-
 export function MobileDriveSelector({
   drives,
   activeRoot,
@@ -270,18 +189,18 @@ export function MobileDriveSelector({
   onDoubleOpen,
 }: {
   drives: StorageDrive[];
-  activeRoot: "nvme" | "sata";
-  onSelect: (root: "nvme" | "sata") => void;
+  activeRoot: DriveRootKey;
+  onSelect: (root: DriveRootKey) => void;
   onDoubleOpen?: (d: StorageDrive) => void;
 }) {
   return (
     <div className="grid grid-cols-2 gap-2.5 md:hidden">
-      {drives.map((d, idx) => {
+      {drives.map((d) => {
         const pct = d.totalGb > 0 ? Math.min(100, +((d.usedGb / d.totalGb) * 100).toFixed(1)) : 0;
         const isStandby = d.state === "standby";
         const rootKey = getDriveRootKey(d);
         const isSelected = activeRoot === rootKey;
-        const isNvme = d.interface.toLowerCase().includes("nvme") || idx === 0;
+        const isSd = rootKey === "sd";
         const shortUsed = fmtGb(d.usedGb);
         const shortTotal = fmtGb(d.totalGb);
         const shortModel = shortenDriveModel(d.model) || d.mountPoint || d.interface;
@@ -299,7 +218,7 @@ export function MobileDriveSelector({
             }`}
           >
             <div className="flex h-[24px] items-center justify-between gap-1.5">
-              {isNvme ? (
+              {isSd ? (
                 <div className="h-[16px] w-[58px] shrink-0">
                   <SdCardShape capacity={d.totalGb ? `${Math.round(d.totalGb)}GB` : undefined} />
                 </div>
@@ -376,21 +295,21 @@ export function DesktopDriveBayGrid({
   onOpenDriveFiles,
 }: {
   drives: StorageDrive[];
-  usageRoot: "nvme" | "sata";
+  usageRoot: DriveRootKey;
   diskIoHistory: Record<string, { r: Array<number | undefined>; w: Array<number | undefined> }>;
   hdIdle: HdIdleSummary | null;
-  onSelectUsageRoot: (root: "nvme" | "sata") => void;
+  onSelectUsageRoot: (root: DriveRootKey) => void;
   onOpenDriveFiles: (d: StorageDrive) => void;
 }) {
   return (
     <div className="hidden grid-cols-2 gap-4 md:grid">
-      {drives.map((d, idx) => {
+      {drives.map((d) => {
         const pct = d.totalGb > 0 ? Math.min(100, +((d.usedGb / d.totalGb) * 100).toFixed(1)) : 0;
         const isStandby = d.state === "standby";
         const hist = diskIoHistory[d.id] ?? { r: [], w: [] };
         const rootKey = getDriveRootKey(d);
         const isActiveUsage = usageRoot === rootKey;
-        const isNvme = d.interface.toLowerCase().includes("nvme") || idx === 0;
+        const isSd = rootKey === "sd";
         const slotLabel = `${d.name} / ${d.interface}`;
         return (
           <div
@@ -438,7 +357,7 @@ export function DesktopDriveBayGrid({
                 </div>
               </div>
               <div className="flex shrink-0 items-center justify-end">
-                {isNvme ? (
+                {isSd ? (
                   <div className="h-[28px] w-[102px]">
                     <SdCardShape capacity={d.totalGb ? `${Math.round(d.totalGb)}GB` : undefined} />
                   </div>
@@ -507,17 +426,17 @@ export function DesktopDriveSlimSwitcher({
   onSelectFileRoot,
 }: {
   drives: StorageDrive[];
-  fileRoot: "nvme" | "sata";
-  onSelectFileRoot: (root: "nvme" | "sata") => void;
+  fileRoot: DriveRootKey;
+  onSelectFileRoot: (root: DriveRootKey) => void;
 }) {
   return (
     <div className="hidden grid-cols-2 gap-3 md:grid">
-      {drives.map((d, idx) => {
+      {drives.map((d) => {
         const pct = d.totalGb > 0 ? Math.min(100, +((d.usedGb / d.totalGb) * 100).toFixed(1)) : 0;
         const isStandby = d.state === "standby";
         const rootKey = getDriveRootKey(d);
         const isSelected = fileRoot === rootKey;
-        const isNvme = d.interface.toLowerCase().includes("nvme") || idx === 0;
+        const isSd = rootKey === "sd";
         return (
           <button
             key={d.id}
@@ -532,7 +451,7 @@ export function DesktopDriveSlimSwitcher({
           >
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex shrink-0 items-center justify-center">
-                {isNvme ? (
+                {isSd ? (
                   <div className="h-[18px] w-[66px]">
                     <SdCardShape capacity={d.totalGb ? `${Math.round(d.totalGb)}GB` : undefined} />
                   </div>

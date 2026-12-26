@@ -8,6 +8,7 @@ import { DriveFileBrowser } from "../../components/DriveFileBrowser";
 import { StorageDeepPanel } from "../../components/tools/StorageDeepPanel";
 import { getJSON } from "../../components/tools/toolsApi";
 import { MobileGlassHeader, OutlineSeg } from "../../components/v5/UniFiPrimitives";
+import { driveRootKeyFromWire, wireIdForDriveRoot, type DriveRootKey } from "./driveTypes";
 import {
   DesktopDriveBayGrid,
   DesktopDriveSlimSwitcher,
@@ -35,8 +36,8 @@ function DriveFilesRootSwitcher({
   onSelectFileRoot,
 }: {
   snap?: NetworkSnapshot;
-  fileRoot: "nvme" | "sata";
-  onSelectFileRoot: (root: "nvme" | "sata") => void;
+  fileRoot: DriveRootKey;
+  onSelectFileRoot: (root: DriveRootKey) => void;
 }) {
   const dataDrives = useDataDrives(snap);
   return (
@@ -55,9 +56,9 @@ function DriveUsageTelemetrySection({
   onOpenDriveFiles,
 }: {
   snap?: NetworkSnapshot;
-  usageRoot: "nvme" | "sata";
+  usageRoot: DriveRootKey;
   hdIdle: HdIdleSummary | null;
-  onSelectUsageRoot: (root: "nvme" | "sata") => void;
+  onSelectUsageRoot: (root: DriveRootKey) => void;
   onOpenDriveFiles: (d: StorageDrive) => void;
 }) {
   const dataDrives = useDataDrives(snap);
@@ -136,6 +137,19 @@ function DriveSambaMountBar({ snap }: { snap?: NetworkSnapshot }) {
   const storeGatewayIp = useTelemetrySlice(selectGatewayIp);
   const gatewayIp = snap ? snap.router.gatewayIp : storeGatewayIp;
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const [hasShares, setHasShares] = useState(false);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    getJSON<{ shares: unknown[] }>("/api/v1/system/samba-shares", ctrl.signal)
+      .then((res) => {
+        if (!ctrl.signal.aborted) setHasShares(Array.isArray(res.shares) && res.shares.length > 0);
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setHasShares(false);
+      });
+    return () => ctrl.abort();
+  }, []);
+  if (!hasShares) return null;
   const smbHost = gatewayIp || (typeof window !== "undefined" ? window.location.hostname : "homelab.local");
   const finderCmd = `open smb://${smbHost}`;
 
@@ -179,8 +193,8 @@ export interface DriveV5Props {
 
 export function DriveV5({ snap, section, onSelectSection }: DriveV5Props) {
   const dataDrives = useDataDrives(snap);
-  const [usageRoot, setUsageRoot] = useState<"nvme" | "sata">("nvme");
-  const [fileRoot, setFileRoot] = useState<"nvme" | "sata">("nvme");
+  const [usageRoot, setUsageRoot] = useState<DriveRootKey>("sd");
+  const [fileRoot, setFileRoot] = useState<DriveRootKey>("sd");
   const [hdIdle, setHdIdle] = useState<HdIdleSummary | null>(null);
 
   useEffect(() => {
@@ -196,7 +210,8 @@ export function DriveV5({ snap, section, onSelectSection }: DriveV5Props) {
   }, []);
 
   const syncFileRoot = useCallback((root: string) => {
-    if (root === "nvme" || root === "sata") setFileRoot(root);
+    const key = driveRootKeyFromWire(root);
+    if (key) setFileRoot(key);
   }, []);
 
   const openDriveFiles = useCallback((d: StorageDrive) => {
@@ -282,7 +297,7 @@ export function DriveV5({ snap, section, onSelectSection }: DriveV5Props) {
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                       <span className="text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">{tr("目录空间分析")}</span>
                       <span className="u5-mono text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
-                        {usageRoot === "nvme" ? "SD 卡" : "eMMC"}
+                        {usageRoot === "sd" ? tr("SD 卡") : "eMMC"}
                       </span>
                     </div>
                   }
@@ -294,7 +309,7 @@ export function DriveV5({ snap, section, onSelectSection }: DriveV5Props) {
           {section === "files" && (
             <div className="flex flex-col gap-4">
               <DriveFilesRootSwitcher snap={snap} fileRoot={fileRoot} onSelectFileRoot={setFileRoot} />
-              <DriveFileBrowser initialRoot={fileRoot} hideRootCards onRootRestored={syncFileRoot} />
+              <DriveFileBrowser initialRoot={wireIdForDriveRoot(fileRoot)} hideRootCards onRootRestored={syncFileRoot} />
             </div>
           )}
 

@@ -313,7 +313,37 @@ export function SettingsSectionBody({
             </div>
             <div className="flex justify-between">
               <span className="text-[var(--u5-ink-3)]">{tr("当前拨号状态")}</span>
-              <span className="font-medium text-[var(--u5-ok)]">{snap.router.publicState}</span>
+              <span
+                className={`font-medium ${
+                  snap.router.wanState === "dialed"
+                    ? "text-[var(--u5-ok)]"
+                    : snap.router.wanState === "not-dialed"
+                      ? "text-[var(--u5-bad)]"
+                      : "text-[var(--u5-ink-3)]"
+                }`}
+              >
+                {snap.router.publicState}
+                {snap.router.wanIface ? <span className="u5-mono"> / {snap.router.wanIface}</span> : null}
+              </span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="shrink-0 text-[var(--u5-ink-3)]">{tr("签约带宽")}</span>
+              <span className="u5-mono text-right font-medium text-[var(--u5-ink)]">
+                {snap.router.contractDownMbps || snap.router.contractUpMbps
+                  ? `↑ ${snap.router.contractUpMbps ? Math.round(snap.router.contractUpMbps) : "—"} / ↓ ${
+                      snap.router.contractDownMbps ? Math.round(snap.router.contractDownMbps) : "—"
+                    } Mbps`
+                  : tr("未知")}
+                <span className="text-[var(--u5-ink-3)]">
+                  {" / "}
+                  {tr("来源")}{" "}
+                  {!snap.router.contractSource || snap.router.contractSource === "unknown"
+                    ? tr("未知")
+                    : snap.router.contractSource === "sqm"
+                      ? "SQM"
+                      : snap.router.contractSource}
+                </span>
+              </span>
             </div>
           </div>
         </section>
@@ -330,9 +360,11 @@ export function SettingsSectionBody({
         <section className="u5-m-card flex flex-col gap-4 p-4 lg:!rounded-none lg:!border-0 lg:!bg-transparent lg:p-0 lg:!shadow-none">
           <span className="u5-sec-title">{tr("DNS 上游")}</span>
           <div className="grid grid-cols-1 gap-x-8 gap-y-3 py-1 text-[length:var(--u5-fs-sm)] sm:grid-cols-2">
-            <div className="flex justify-between">
-              <span className="text-[var(--u5-ink-3)]">{tr("运行模式")}</span>
-              <span className="u5-mono font-medium text-[var(--u5-ink)]">{snap.dns.mode}</span>
+            <div className="flex justify-between gap-3">
+              <span className="shrink-0 text-[var(--u5-ink-3)]">{tr("运行模式")}</span>
+              <span className="u5-mono min-w-0 text-right font-medium text-[var(--u5-ink)] [overflow-wrap:anywhere]">
+                {snap.dns.mode || "—"}
+              </span>
             </div>
             <div className="flex justify-between">
               <span className="text-[var(--u5-ink-3)]">{tr("缓存命中率")}</span>
@@ -340,13 +372,31 @@ export function SettingsSectionBody({
                 {snap.dns.cacheHitPct > 0 ? `${snap.dns.cacheHitPct.toFixed(1)}%` : "—"}
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-[var(--u5-ink-3)]">{tr("国内上游 DNS")}</span>
-              <span className="u5-mono text-[var(--u5-ink)]">{snap.dns.upstreamCn}</span>
+            <div className="flex justify-between gap-3">
+              <span className="shrink-0 text-[var(--u5-ink-3)]">{tr("国内上游 DNS")}</span>
+              <span className="u5-mono min-w-0 text-right text-[var(--u5-ink)] [overflow-wrap:anywhere]">
+                {snap.dns.upstreamCn || "—"}
+              </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-[var(--u5-ink-3)]">{tr("境外加密上游")}</span>
-              <span className="u5-mono text-[var(--u5-ink)]">{snap.dns.upstreamGlobal}</span>
+            <div className="flex justify-between gap-3">
+              <span className="shrink-0 text-[var(--u5-ink-3)]">{tr("Fallback 上游")}</span>
+              <span className="u5-mono min-w-0 text-right text-[var(--u5-ink)] [overflow-wrap:anywhere]">
+                {snap.dns.upstreamGlobal || "—"}
+              </span>
+            </div>
+            {snap.dns.servers && snap.dns.servers.length > 0 && (
+              <div className="flex justify-between gap-3">
+                <span className="shrink-0 text-[var(--u5-ink-3)]">dnsmasq</span>
+                <span className="u5-mono min-w-0 text-right text-[var(--u5-ink)] [overflow-wrap:anywhere]">
+                  {snap.dns.servers.join(", ")}
+                </span>
+              </div>
+            )}
+            <div className="flex justify-between gap-3">
+              <span className="shrink-0 text-[var(--u5-ink-3)]">{tr("来源")}</span>
+              <span className="u5-mono min-w-0 text-right text-[var(--u5-ink-2)] [overflow-wrap:anywhere]">
+                {snap.dns.source || "—"}
+              </span>
             </div>
           </div>
         </section>

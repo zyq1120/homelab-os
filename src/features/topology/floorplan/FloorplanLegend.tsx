@@ -62,11 +62,13 @@ export function FloorplanCoverageMatrix({
   calMode,
   calBadgeText,
   apNodes,
+  has24g = true,
 }: {
   roomCoverage: RoomCoverageItem[];
   calMode: string;
   calBadgeText: string;
   apNodes?: ApRadioNode[];
+  has24g?: boolean;
 }) {
   return (
     <section className="ui-panel overflow-hidden">
@@ -103,8 +105,16 @@ export function FloorplanCoverageMatrix({
                 </div>
               </div>
               <div className="shrink-0 text-right u5-mono">
-                <div className={`font-semibold ${rssiGrade(s5.rssiDbm).cls}`}>5G {s5.rssiDbm} dBm</div>
-                <div className={rssiGrade(s24.rssiDbm).cls}>2.4G {s24.rssiDbm} dBm</div>
+                {s5.bestAp ? (
+                  <div className={`font-semibold ${rssiGrade(s5.rssiDbm).cls}`}>5G {s5.rssiDbm} dBm</div>
+                ) : (
+                  <div className="text-[var(--u5-ink-3)]">5G —</div>
+                )}
+                {has24g ? (
+                  <div className={rssiGrade(s24.rssiDbm).cls}>2.4G {s24.rssiDbm} dBm</div>
+                ) : (
+                  <div className="text-[var(--u5-ink-3)]">2.4G —</div>
+                )}
               </div>
             </div>
           );
@@ -161,11 +171,11 @@ export function FloorplanCoverageMatrix({
                       </span>
                     </div>
                   </td>
-                  <td className={`whitespace-nowrap px-3 py-2 text-right u5-mono font-semibold lg:max-xl:px-1.5 ${rssiGrade(s5.rssiDbm).cls}`}>
-                    {s5.rssiDbm} dBm
+                  <td className={`whitespace-nowrap px-3 py-2 text-right u5-mono font-semibold lg:max-xl:px-1.5 ${s5.bestAp ? rssiGrade(s5.rssiDbm).cls : "text-[var(--u5-ink-3)]"}`}>
+                    {s5.bestAp ? `${s5.rssiDbm} dBm` : "—"}
                   </td>
-                  <td className={`whitespace-nowrap px-4 py-2 text-right u5-mono lg:max-xl:px-2 ${rssiGrade(s24.rssiDbm).cls}`}>
-                    {s24.rssiDbm} dBm
+                  <td className={`whitespace-nowrap px-4 py-2 text-right u5-mono lg:max-xl:px-2 ${has24g && s24.bestAp ? rssiGrade(s24.rssiDbm).cls : "text-[var(--u5-ink-3)]"}`}>
+                    {has24g && s24.bestAp ? `${s24.rssiDbm} dBm` : "—"}
                   </td>
                 </tr>
               );

@@ -18,7 +18,7 @@ function HopLine({ hop, className = "" }: { hop: { airNext?: boolean }; classNam
 
 /**
  * UniFi-inspired compact 4-hop end-to-end link chain:
- * Device --(5G -48 dBm)--> Access Point --(2.5G)--> N150 Gateway --(14 ms)--> ISP
+ * Device --(5G -48 dBm)--> Access Point --(1G)--> R5C Gateway --(14 ms)--> ISP
  */
 export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps) {
   const isWired = client.band === "wired";

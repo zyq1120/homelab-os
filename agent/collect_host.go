@@ -60,9 +60,32 @@ func readLanIPv4(site *config.SiteConfig) string {
 	return ""
 }
 
+// readWanIPv4 finds the WAN IPv4 and the interface carrying it. Any
+// pppoe-* interface counts as dialed (OpenWrt names vary by logical
+// interface: pppoe-wan, pppoe-WAN, pppoe-wan_6, ...); a fixed name list
+// reported "未拨号" on a live line when the name differed.
 func readWanIPv4() (string, bool) {
+	ip, _, ok := readWanIPv4Iface()
+	return ip, ok
+}
+
+func readWanIPv4Iface() (string, string, bool) {
 	modemIP := activeSite().ModemIP
-	for _, ifName := range []string{"pppoe-wan", "pppoe-WAN", "eth0"} {
+	names := []string{"pppoe-wan", "pppoe-WAN"}
+	if ifaces, err := net.Interfaces(); err == nil {
+		for _, iface := range ifaces {
+			if strings.HasPrefix(strings.ToLower(iface.Name), "pppoe-") {
+				names = append(names, iface.Name)
+			}
+		}
+	}
+	names = append(names, "eth0")
+	seen := map[string]bool{}
+	for _, ifName := range names {
+		if seen[ifName] {
+			continue
+		}
+		seen[ifName] = true
 		iface, err := net.InterfaceByName(ifName)
 		if err != nil || iface.Flags&net.FlagUp == 0 {
 			continue
@@ -78,12 +101,12 @@ func readWanIPv4() (string, bool) {
 					if ifName == "eth0" && modemIP != "" && ip4.String() == modemIP {
 						continue
 					}
-					return ip4.String(), true
+					return ip4.String(), ifName, true
 				}
 			}
 		}
 	}
-	return "", false
+	return "", "", false
 }
 
 func (a *Agent) readSystem(conntrackTotal int) SystemTelemetry {
@@ -97,7 +120,12 @@ func (a *Agent) readSystem(conntrackTotal int) SystemTelemetry {
 		out.ConntrackCount = &v
 	}
 	out.LanIP = readLanIPv4(a.siteConfig())
-	out.WanIP, out.WanOnline = readWanIPv4()
+	out.WanIP, out.WanIface, out.WanOnline = readWanIPv4Iface()
+	if out.WanIP != "" {
+		out.WanState = "dialed"
+	} else {
+		out.WanState = "not-dialed"
+	}
 	out.WanAddress = a.rates.wanAddress.Load().Current(out.WanIP, time.Now())
 
 	a.rates.mu.Lock()
@@ -193,6 +221,7 @@ func (a *Agent) readSystem(conntrackTotal int) SystemTelemetry {
 	out.GPUTempC = readHwmonTempC("gpu_thermal")
 	out.NICTempC = readHwmonTempC("r8169")
 	out.WiFiTempC = readHwmonTempC("mt7921")
+	out.Sensors = readSensors("/sys/class/hwmon", out.TempC)
 	if b, err := os.ReadFile("/sys/class/powercap/intel-rapl:0/energy_uj"); err == nil {
 		if uj, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 64); err == nil {
 			now := time.Now()
@@ -281,4 +310,50 @@ func readHwmonTempC(substr string) *float64 {
 		return &v
 	}
 	return nil
+}
+
+// readSensors enumerates the board's real temperature sensors from hwmon
+// (RK3568: cpu_thermal, gpu_thermal, two r8169 NICs, mt7921 WiFi). Storage
+// with no hwmon node (SD/eMMC on R5C) is listed unavailable rather than
+// omitted or given a fabricated temperature.
+func readSensors(hwmonRoot string, cpuTemp *float64) []SensorTelemetry {
+	labels := []struct{ id, label, match string }{
+		{"cpu", "CPU", "cpu_thermal"},
+		{"gpu", "GPU", "gpu_thermal"},
+		{"nic0", "网卡 1 (RTL8125)", "r8169_1"},
+		{"nic1", "网卡 2 (RTL8125)", "r8169_2"},
+		{"wifi", "WiFi 芯片", "mt7921"},
+	}
+	temps := map[string]*float64{}
+	dirs, _ := filepath.Glob(filepath.Join(hwmonRoot, "hwmon*"))
+	for _, d := range dirs {
+		name := readTrim(filepath.Join(d, "name"))
+		raw, err := os.ReadFile(filepath.Join(d, "temp1_input"))
+		if err != nil {
+			continue
+		}
+		milli, err := strconv.ParseFloat(strings.TrimSpace(string(raw)), 64)
+		if err != nil || milli <= 0 {
+			continue
+		}
+		v := round1(milli / 1000)
+		temps[name] = &v
+	}
+	out := make([]SensorTelemetry, 0, len(labels)+1)
+	for _, l := range labels {
+		var temp *float64
+		for name, v := range temps {
+			if strings.Contains(name, l.match) {
+				temp = v
+				break
+			}
+		}
+		if l.id == "cpu" && temp == nil {
+			temp = cpuTemp
+		}
+		out = append(out, SensorTelemetry{ID: l.id, Label: l.label, TempC: temp, Available: temp != nil})
+	}
+	// No SD/eMMC hwmon exists on RK3568 boards; say so explicitly.
+	out = append(out, SensorTelemetry{ID: "sd", Label: "SD 卡", TempC: nil, Available: false})
+	return out
 }

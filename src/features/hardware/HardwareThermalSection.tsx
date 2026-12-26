@@ -1,4 +1,4 @@
-import { tr } from "../../i18n/index.ts";
+import { tr, trServer } from "../../i18n/index.ts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDeferPageUpdate } from "../../engine/pageUpdate.ts";
 import { controlFan } from "../../engine/liveAdapter";
@@ -188,12 +188,12 @@ export function PwmFanCurveSvg({ fan, cpuTemp, compact = false }: { fan?: FanTel
 export function HardwareThermalSection({
   snap,
   fan,
-  nvmeDrive,
+  sdDrive,
   compact,
 }: {
   snap: NetworkSnapshot;
   fan: FanTelemetry | undefined;
-  nvmeDrive: StorageDrive | undefined;
+  sdDrive: StorageDrive | undefined;
   compact: boolean;
 }) {
   const [fanBusy, setFanBusy] = useState(false);
@@ -293,16 +293,16 @@ export function HardwareThermalSection({
           <div className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">SD 卡</div>
           <div
             className={`u5-mono mt-0.5 whitespace-nowrap text-[length:var(--u5-fs-md)] font-semibold sm:text-[length:var(--u5-fs-lg)] ${
-              !nvmeDrive?.tempC
+              !sdDrive?.tempC
                 ? "text-[var(--u5-ink-3)]"
-                : nvmeDrive.tempC >= 68
+                : sdDrive.tempC >= 68
                   ? "text-[var(--u5-bad)]"
-                  : nvmeDrive.tempC >= 55
+                  : sdDrive.tempC >= 55
                     ? "text-[var(--u5-warn)]"
                     : "text-[var(--u5-ok)]"
             }`}
           >
-            {nvmeDrive?.tempC ? `${nvmeDrive.tempC}°C` : "—"}
+            {sdDrive?.tempC ? `${sdDrive.tempC}°C` : "—"}
           </div>
         </div>
         <div className="px-1">
@@ -326,6 +326,34 @@ export function HardwareThermalSection({
             )}
           </div>
         </div>
+      </div>
+
+      <div className="border-t border-[var(--u5-hairline)] pt-3">
+        <div className="text-[length:var(--u5-fs-sm)] font-semibold text-[var(--u5-ink)]">{tr("温度传感器")}</div>
+        {snap.router.sensors && snap.router.sensors.length > 0 ? (
+          <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1.5 text-[length:var(--u5-fs-sm)] sm:grid-cols-3">
+            {snap.router.sensors.map((sensor) => (
+              <div key={sensor.id} className="flex items-center justify-between gap-3">
+                <span className="truncate text-[var(--u5-ink-2)]">{trServer(sensor.label)}</span>
+                <span
+                  className={`u5-mono shrink-0 font-medium ${
+                    sensor.available && typeof sensor.tempC === "number"
+                      ? sensor.tempC >= 82
+                        ? "text-[var(--u5-bad)]"
+                        : sensor.tempC >= 70
+                          ? "text-[var(--u5-warn)]"
+                          : "text-[var(--u5-ok)]"
+                      : "text-[var(--u5-ink-3)]"
+                  }`}
+                >
+                  {sensor.available && typeof sensor.tempC === "number" ? `${sensor.tempC}°C` : tr("不可用")}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="u5-mono mt-2 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">—</div>
+        )}
       </div>
 
       <PwmFanCurveSvg fan={fan} cpuTemp={snap.router.tempC} compact={compact} />

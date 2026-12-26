@@ -181,7 +181,9 @@ func TestInventoryGETHandlers(t *testing.T) {
 	}
 	failed = true
 	get("/api/v1/gateway/exposure", &x)
-	if x.Sources["kernel"] || x.Sources["upnp"] || len(x.Entries) != 2 || x.Entries[0].Consistency != "unknown" {
+	// A missing miniupnpd lease file is a known-empty UPnP source (the
+	// daemon creates it on the first mapping), unlike the failed kernel read.
+	if x.Sources["kernel"] || !x.Sources["upnp"] || len(x.Entries) != 2 || x.Entries[0].Consistency != "unknown" {
 		t.Fatal(x)
 	}
 	get("/api/v1/dhcp/ledger", &ledger)
@@ -212,8 +214,11 @@ func TestUPnPEmptyUnreadableAndIncomplete(t *testing.T) {
 		}
 		return ""
 	}
-	if d.status().Known {
-		t.Fatal("missing lease file treated as empty while enabled")
+	// miniupnpd only creates the lease file on the first mapping request
+	// (verified on the R5C: enabled+running, no file), so enabled with a
+	// missing file is a known-empty available state, not unreadable.
+	if s := d.status(); !s.Known || !s.Available || len(s.Leases) != 0 {
+		t.Fatal("enabled daemon without a lease file must read as known empty", s)
 	}
 	d.uci = func(string) string { return "" }
 	d.read = func(string) ([]byte, error) { return []byte("TCP:9000:192.0.2.90:90:0:example\nmalformed"), nil }

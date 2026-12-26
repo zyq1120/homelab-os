@@ -21,151 +21,6 @@ const SCALE_MAP = {
   lg: "scale-[1.45]",
 } as const;
 
-type Pt2 = readonly [number, number];
-
-function makeRouterProjector(
-  yawDeg: number,
-  pitchDeg: number,
-  focal: number,
-  cx: number,
-  cy: number,
-  scale: number,
-  ox: number,
-  oy: number,
-  oz: number,
-) {
-  const yr = (yawDeg * Math.PI) / 180;
-  const pr = (pitchDeg * Math.PI) / 180;
-  const cyaw = Math.cos(yr);
-  const syaw = Math.sin(yr);
-  const cp = Math.cos(pr);
-  const sp = Math.sin(pr);
-  return (x: number, y: number, z: number): Pt2 => {
-    const dx = x - ox;
-    const dy = -(y - oy);
-    const dz = z - oz;
-    const rx = dx * cyaw + dz * syaw;
-    const rz = -dx * syaw + dz * cyaw;
-    const ry = dy * cp - rz * sp;
-    const rz2 = dy * sp + rz * cp;
-    const k = focal / (focal + rz2);
-    return [Number((cx + rx * scale * k).toFixed(2)), Number((cy + ry * scale * k).toFixed(2))];
-  };
-}
-
-const polyPts = (...arr: Pt2[]) => arr.map((p) => `${p[0]},${p[1]}`).join(" ");
-
-// Precomputed 3D-projected geometry for Xiaomi Router BE6500 Pro (RD08: 70 x 300 x 250 mm true rectangular prism)
-const BE6500_GEOM = (() => {
-  const p = makeRouterProjector(38, 10.5, 1500, 32, 31.8, 0.165, 35, 150, 125);
-  const flT = p(0, 300, 0);
-  const frT = p(70, 300, 0);
-  const brT = p(70, 300, 250);
-  const blT = p(0, 300, 250);
-  const flB = p(0, 14, 0);
-  const frB = p(70, 14, 0);
-  const gT = p(70, 295, 11);
-  const gB = p(70, 14, 11);
-  const srBT = p(70, 295, 250);
-  const srBB = p(70, 14, 250);
-  const bfL = p(-2, 7, -2);
-  const bfR = p(71, 7, -2);
-  const bbR = p(71, 7, 251);
-  const bfLB = p(-2, 0, -2);
-  const bfRB = p(71, 0, -2);
-  const bbRB = p(71, 0, 251);
-  const flutes = Array.from({ length: 9 }, (_, idx) => {
-    const x = (idx + 1) * 7;
-    return { t: p(x, 299, 0), b: p(x, 15, 0) };
-  });
-  const highlights = Array.from({ length: 8 }, (_, idx) => {
-    const x = (idx + 1) * 7 + 3.2;
-    return { t: p(x, 299, 0), b: p(x, 15, 0) };
-  });
-  const grains = Array.from({ length: 10 }, (_, idx) => {
-    const z = 30 + idx * 22;
-    return { t: p(70, 293, z), b: p(70, 16, z) };
-  });
-  const logoAngle = Number(((Math.atan2(frB[1] - flB[1], frB[0] - flB[0]) * 180) / Math.PI).toFixed(1));
-  return {
-    topFace: polyPts(flT, frT, brT, blT),
-    frontFace: polyPts(flT, frT, frB, flB),
-    sideFace: polyPts(gT, srBT, srBB, gB),
-    revealGroove: polyPts(frT, gT, gB, frB),
-    baseFront: polyPts(bfL, bfR, bfRB, bfLB),
-    baseSide: polyPts(bfR, bbR, bbRB, bfRB),
-    neckFront: polyPts(flB, frB, bfR, bfL),
-    neckSide: polyPts(frB, srBB, bbR, bfR),
-    sideBevelT: [gT[0] + 0.5, gT[1] + 0.4] as Pt2,
-    sideBevelB: [gB[0] + 0.5, gB[1] - 0.4] as Pt2,
-    flutes,
-    highlights,
-    grains,
-    glowT: p(35, 255, 0),
-    glowB: p(35, 105, 0),
-    logoP: p(35, 32, 0),
-    logoAngle,
-  };
-})();
-
-// Precomputed 3D-projected geometry for Xiaomi Router BE3600 / RD15 (facing front-left):
-// Vertical back wall (Z=0) flush with 4 vertical ribbed paddle antennas; front faceplate slants forward toward bottom.
-const RD15_GEOM = (() => {
-  const p = makeRouterProjector(34, 8, 1050, 31, 30.5, 0.215, 105, 108, -18);
-  const blT = p(0, 114, 0);
-  const brT = p(210, 114, 0);
-  const brB = p(210, 0, 0);
-  const flT = p(0, 114, -20);
-  const frT = p(210, 114, -20);
-  const flB = p(0, 0, -46);
-  const frB = p(210, 0, -46);
-  const footL = p(4, -4, -42);
-  const footR = p(206, -4, -42);
-  const antennas = [0, 61, 122, 183].map((x0, idx) => {
-    const x1 = x0 + 27;
-    const ablT = p(x0, 218, 0);
-    const aflT = p(x0, 218, -10);
-    const afrT = p(x1, 218, -10);
-    const abrT = p(x1, 218, 0);
-    const abrB = p(x1, 114, 0);
-    const aflB = p(x0, 114, -10);
-    const afrB = p(x1, 114, -10);
-    const ribs = [1, 2, 3, 4].map((r) => {
-      const rx = x0 + (27 * r) / 5;
-      return { t: p(rx, 216, -10), b: p(rx, 116, -10) };
-    });
-    const badge =
-      idx === 3
-        ? {
-            poly: polyPts(p(x0 + 4, 200, -10), p(x1 - 4, 200, -10), p(x1 - 4, 178, -10), p(x0 + 4, 178, -10)),
-            center: p(x0 + 13.5, 186, -10),
-          }
-        : null;
-    return {
-      side: polyPts(afrT, abrT, abrB, afrB),
-      front: polyPts(aflT, afrT, afrB, aflB),
-      top: polyPts(ablT, abrT, afrT, aflT),
-      ribs,
-      badge,
-    };
-  });
-  const logoAngle = Number(((Math.atan2(frT[1] - flT[1], frT[0] - flT[0]) * 180) / Math.PI).toFixed(1));
-  return {
-    antennas,
-    topShoulder: polyPts(blT, brT, frT, flT),
-    rightSide: polyPts(frT, brT, brB, frB),
-    frontFace: polyPts(flT, frT, frB, flB),
-    footRight: polyPts(frB, brB, footR),
-    footFront: polyPts(flB, frB, footR, footL),
-    topRimL: [flT[0] + 0.8, flT[1] + 0.4] as Pt2,
-    topRimR: [frT[0] - 0.8, frT[1] + 0.4] as Pt2,
-    logoP: p(105, 58, -33),
-    logoAngle,
-    ledL: p(94, 34, -38.5),
-    ledR: p(116, 34, -38.5),
-  };
-})();
-
 /**
  * Unified UniFi-grade miniature vector hardware product library.
  * Covers routers, APs, infra services, Apple devices, major Android phone brands, and smart-home appliances.
@@ -224,211 +79,30 @@ export function HardwareGlyph({
 
       case "ap":
       case "router-ap":
-        // Xiaomi Router BE6500 Pro (RD08): exact 3D-projected 70 x 300 x 250 mm rectangular monolith
-        return (
-          <svg viewBox="0 0 64 64" className="h-11 w-11 drop-shadow-[0_4px_8px_rgba(15,23,42,0.34)]">
-            <defs>
-              <linearGradient id="hgBe6500Side" x1="0" y1="0" x2="1" y2="0.15">
-                <stop offset="0%" stopColor="#323845" />
-                <stop offset="30%" stopColor="#1f242d" />
-                <stop offset="100%" stopColor="#0f1218" />
-              </linearGradient>
-              <linearGradient id="hgBe6500Top" x1="0" y1="0" x2="1" y2="0.5">
-                <stop offset="0%" stopColor="#525b6c" />
-                <stop offset="100%" stopColor="#232833" />
-              </linearGradient>
-              <linearGradient id="hgBe6500Front" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#252b35" />
-                <stop offset="48%" stopColor="#444d5c" />
-                <stop offset="100%" stopColor="#1b2029" />
-              </linearGradient>
-              <linearGradient id="hgBe6500FluteSheen" x1="0.15" y1="0" x2="0.85" y2="0.9">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.20" />
-                <stop offset="42%" stopColor="#e2e8f0" stopOpacity="0.30" />
-                <stop offset="68%" stopColor="#ffffff" stopOpacity="0.05" />
-                <stop offset="100%" stopColor="#000000" stopOpacity="0.24" />
-              </linearGradient>
-              <linearGradient id="hgBe6500Glow" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
-                <stop offset="30%" stopColor="#f8fafc" stopOpacity="0.85" />
-                <stop offset="70%" stopColor="#e2e8f0" stopOpacity="0.50" />
-                <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            {/* Slim recessed floating pedestal base */}
-            <polygon points={BE6500_GEOM.baseFront} fill="#2a303c" stroke="#475569" strokeWidth="0.4" />
-            <polygon points={BE6500_GEOM.baseSide} fill="#141820" stroke="#394252" strokeWidth="0.4" />
-            <polygon points={BE6500_GEOM.neckFront} fill="#07090d" />
-            <polygon points={BE6500_GEOM.neckSide} fill="#06080b" />
-            {/* Flat rectangular 70 x 250 mm top cap */}
-            <polygon points={BE6500_GEOM.topFace} fill="url(#hgBe6500Top)" stroke="#586375" strokeWidth="0.45" />
-            {/* Wide 250 x 300 mm vertically-brushed matte-black side slab */}
-            <polygon points={BE6500_GEOM.sideFace} fill="url(#hgBe6500Side)" stroke="#444e5e" strokeWidth="0.5" />
-            {BE6500_GEOM.grains.map((g, i) => (
-              <line
-                key={i}
-                x1={g.t[0]}
-                y1={g.t[1]}
-                x2={g.b[0]}
-                y2={g.b[1]}
-                stroke="#ffffff"
-                strokeOpacity="0.05"
-                strokeWidth="0.45"
-              />
-            ))}
-            <line
-              x1={BE6500_GEOM.sideBevelT[0]}
-              y1={BE6500_GEOM.sideBevelT[1]}
-              x2={BE6500_GEOM.sideBevelB[0]}
-              y2={BE6500_GEOM.sideBevelB[1]}
-              stroke="#94a3b8"
-              strokeOpacity="0.35"
-              strokeWidth="0.7"
-            />
-            {/* Deep recessed vertical reveal groove */}
-            <polygon points={BE6500_GEOM.revealGroove} fill="#05070a" />
-            {/* Narrow 70 x 300 mm vertically-fluted front spine */}
-            <polygon points={BE6500_GEOM.frontFace} fill="url(#hgBe6500Front)" stroke="#586375" strokeWidth="0.5" />
-            {BE6500_GEOM.flutes.map((f, i) => (
-              <line key={`f-${i}`} x1={f.t[0]} y1={f.t[1]} x2={f.b[0]} y2={f.b[1]} stroke="#090b10" strokeWidth="0.55" />
-            ))}
-            {BE6500_GEOM.highlights.map((h, i) => (
-              <line
-                key={`h-${i}`}
-                x1={h.t[0]}
-                y1={h.t[1]}
-                x2={h.b[0]}
-                y2={h.b[1]}
-                stroke="#94a3b8"
-                strokeOpacity="0.38"
-                strokeWidth="0.35"
-              />
-            ))}
-            <polygon points={BE6500_GEOM.frontFace} fill="url(#hgBe6500FluteSheen)" />
-            <line
-              x1={BE6500_GEOM.glowT[0]}
-              y1={BE6500_GEOM.glowT[1]}
-              x2={BE6500_GEOM.glowB[0]}
-              y2={BE6500_GEOM.glowB[1]}
-              stroke="url(#hgBe6500Glow)"
-              strokeWidth="0.85"
-              strokeLinecap="round"
-            />
-            <text
-              x={BE6500_GEOM.logoP[0]}
-              y={BE6500_GEOM.logoP[1]}
-              textAnchor="middle"
-              fill="#cbd5e1"
-              fillOpacity="0.85"
-              fontSize="1.95"
-              fontWeight="600"
-              letterSpacing="0.18"
-              fontFamily="system-ui, sans-serif"
-              transform={`rotate(${BE6500_GEOM.logoAngle} ${BE6500_GEOM.logoP[0]} ${BE6500_GEOM.logoP[1]})`}
-            >
-              XIAOMI
-            </text>
-          </svg>
-        );
-
       case "mesh":
       case "mesh-ap":
-        // Xiaomi Router BE3600 (RD15): vertical back wall flush with 4 vertical ribbed antennas, slanted front faceplate
+        // Generic dual-antenna AP / router (Ruijie gateway, ZTE APs): no brand shape.
         return (
-          <svg viewBox="0 0 64 60" className="h-11 w-11 drop-shadow-[0_4px_7px_rgba(15,23,42,0.22)]">
+          <svg viewBox="0 0 64 64" className="h-11 w-11 drop-shadow-[0_4px_8px_rgba(15,23,42,0.22)]" aria-label={tr("无线接入点")}>
             <defs>
-              <linearGradient id="hgBe3600Front" x1="0.08" y1="0" x2="0.92" y2="1">
+              <linearGradient id="hgApBody" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#f8fafc" />
-                <stop offset="52%" stopColor="#e4e9f1" />
-                <stop offset="100%" stopColor="#c9d2df" />
-              </linearGradient>
-              <linearGradient id="hgBe3600Side" x1="0" y1="0" x2="1" y2="0.8">
-                <stop offset="0%" stopColor="#b4bfce" />
-                <stop offset="100%" stopColor="#8893a5" />
-              </linearGradient>
-              <linearGradient id="hgBe3600Paddle" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#f6f8fb" />
-                <stop offset="65%" stopColor="#e6ebf2" />
-                <stop offset="100%" stopColor="#d2dae5" />
-              </linearGradient>
-              <linearGradient id="hgBe3600Top" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#a8b3c3" />
-                <stop offset="100%" stopColor="#eef2f7" />
+                <stop offset="100%" stopColor="#cbd5e1" />
               </linearGradient>
             </defs>
-            {/* Subtle dark bottom shadow foot */}
-            <polygon points={RD15_GEOM.footRight} fill="#1e242e" opacity="0.55" />
-            <polygon points={RD15_GEOM.footFront} fill="#1e242e" opacity="0.50" />
-            {/* 4 wide vertically-fluted flat paddle antennas flush with vertical back wall */}
-            {RD15_GEOM.antennas.map((ant, idx) => (
-              <g key={idx}>
-                <polygon points={ant.side} fill="#9ea8b8" stroke="#8b96a8" strokeWidth="0.35" />
-                <polygon points={ant.front} fill="url(#hgBe3600Paddle)" stroke="#cbd5e1" strokeWidth="0.4" />
-                <polygon points={ant.top} fill="#ffffff" stroke="#d4dce7" strokeWidth="0.3" />
-                {ant.ribs.map((r, ri) => (
-                  <line key={ri} x1={r.t[0]} y1={r.t[1]} x2={r.b[0]} y2={r.b[1]} stroke="#b6c0ce" strokeWidth="0.45" />
-                ))}
-                {ant.badge && (
-                  <>
-                    <polygon points={ant.badge.poly} fill="#dde3ec" stroke="#9aa5b5" strokeWidth="0.45" />
-                    <text
-                      x={ant.badge.center[0]}
-                      y={ant.badge.center[1] + 1.3}
-                      textAnchor="middle"
-                      fill="#64748b"
-                      fontSize="3.4"
-                      fontWeight="700"
-                      fontFamily="system-ui, sans-serif"
-                    >
-                      7
-                    </text>
-                  </>
-                )}
-              </g>
-            ))}
-            {/* Horizontal top shoulder connecting flush back antennas to front slanted edge */}
-            <polygon points={RD15_GEOM.topShoulder} fill="url(#hgBe3600Top)" stroke="#cbd5e1" strokeWidth="0.35" />
-            {/* Right side right-trapezoid profile: straight vertical back edge + forward-slanted front edge */}
-            <polygon points={RD15_GEOM.rightSide} fill="url(#hgBe3600Side)" stroke="#8b96a8" strokeWidth="0.45" />
-            {/* Slanted satin silver-white front faceplate */}
-            <polygon
-              points={RD15_GEOM.frontFace}
-              fill="url(#hgBe3600Front)"
-              stroke="#cbd5e1"
-              strokeWidth="0.65"
-              strokeLinejoin="round"
-            />
-            <line
-              x1={RD15_GEOM.topRimL[0]}
-              y1={RD15_GEOM.topRimL[1]}
-              x2={RD15_GEOM.topRimR[0]}
-              y2={RD15_GEOM.topRimR[1]}
-              stroke="#ffffff"
-              strokeWidth="0.8"
-              strokeOpacity="0.9"
-            />
-            <text
-              x={RD15_GEOM.logoP[0]}
-              y={RD15_GEOM.logoP[1]}
-              textAnchor="middle"
-              fill="#828d9c"
-              fontSize="3.8"
-              fontWeight="600"
-              letterSpacing="0.45"
-              fontFamily="system-ui, sans-serif"
-              transform={`rotate(${RD15_GEOM.logoAngle} ${RD15_GEOM.logoP[0]} ${RD15_GEOM.logoP[1]})`}
-            >
-              xiaomi
-            </text>
-            <line
-              x1={RD15_GEOM.ledL[0]}
-              y1={RD15_GEOM.ledL[1]}
-              x2={RD15_GEOM.ledR[0]}
-              y2={RD15_GEOM.ledR[1]}
-              stroke="#38bdf8"
-              strokeWidth="1.35"
-              strokeLinecap="round"
-            />
+            {/* antennas */}
+            <line x1="14" y1="38" x2="9" y2="12" stroke="#64748b" strokeWidth="3.4" strokeLinecap="round" />
+            <line x1="50" y1="38" x2="55" y2="12" stroke="#64748b" strokeWidth="3.4" strokeLinecap="round" />
+            <circle cx="9" cy="11" r="2.6" fill="#475569" />
+            <circle cx="55" cy="11" r="2.6" fill="#475569" />
+            {/* wifi arcs */}
+            <path d="M24 26a11 11 0 0 1 16 0" fill="none" stroke="#006fff" strokeWidth="2.6" strokeLinecap="round" />
+            <path d="M27.5 30.5a6 6 0 0 1 9 0" fill="none" stroke="#006fff" strokeWidth="2.6" strokeLinecap="round" opacity="0.65" />
+            {/* body */}
+            <rect x="8" y="38" width="48" height="15" rx="4" fill="url(#hgApBody)" stroke="#94a3b8" strokeWidth="1" />
+            <line x1="12" y1="45.5" x2="38" y2="45.5" stroke="#94a3b8" strokeWidth="1.6" strokeLinecap="round" />
+            <circle cx="47" cy="45.5" r="2.2" fill="#22c55e" />
+            <rect x="18" y="53" width="28" height="3" rx="1.5" fill="#94a3b8" opacity="0.55" />
           </svg>
         );
 
@@ -518,42 +192,17 @@ export function HardwareGlyph({
         );
 
       case "drive":
-        // Dual Storage: dark NVMe M.2 blade with gold PCIe pins + brushed silver 2.5" SATA drive enclosure
+        // R5C storage: microSD card in front of the onboard eMMC chip.
         return (
-          <svg viewBox="0 0 48 48" className="h-10 w-10 drop-shadow-[0_3px_5px_rgba(15,23,42,0.16)]">
-            <defs>
-              <linearGradient id="hgDriveMetal" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#ffffff" />
-                <stop offset="55%" stopColor="#e2e8f0" />
-                <stop offset="100%" stopColor="#cbd5e1" />
-              </linearGradient>
-              <linearGradient id="hgDriveNvme" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#263144" />
-                <stop offset="100%" stopColor="#0f172a" />
-              </linearGradient>
-            </defs>
-            {/* Upper NVMe M.2 SSD blade tucked behind */}
-            <rect x="9" y="8" width="30" height="11" rx="2" fill="url(#hgDriveNvme)" stroke="#475569" strokeWidth="0.75" />
-            {/* Gold PCIe edge contacts on left of NVMe */}
-            {[9.5, 11.5, 13.5, 15.5].map((y) => (
-              <line key={y} x1="9.6" y1={y} x2="12.2" y2={y} stroke="#f59e0b" strokeWidth="1.1" />
+          <svg viewBox="0 0 48 48" className="h-10 w-10 drop-shadow-[0_3px_5px_rgba(15,23,42,0.16)]" aria-label={tr("SD 卡与 eMMC 存储")}>
+            <rect x="17" y="14" width="26" height="26" rx="3" fill="#1d2127" stroke="#565e68" strokeWidth="1.2" />
+            <circle cx="22" cy="19" r="1.8" fill="#c8ced6" />
+            <text x="30" y="31" textAnchor="middle" fontSize="6.5" fontWeight="700" fill="#e5e9ef">eMMC</text>
+            <path d="M7 6h13l7 7v27a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z" fill="#263144" stroke="#475569" strokeWidth="1.1" />
+            {[7, 11.5, 16].map((x) => (
+              <rect key={x} x={x} y="36" width="3" height="5" rx="0.7" fill="#c9a227" />
             ))}
-            {/* Controller & NAND chips on NVMe */}
-            <rect x="15.5" y="10.2" width="5.5" height="6.6" rx="0.8" fill="#334155" />
-            <rect x="23" y="10.2" width="12.5" height="6.6" rx="0.8" fill="#1e293b" stroke="#475569" strokeWidth="0.5" />
-            {/* Main brushed silver SATA enclosure */}
-            <rect x="6" y="17.5" width="36" height="22.5" rx="3.4" fill="url(#hgDriveMetal)" stroke="#94a3b8" strokeWidth="0.9" />
-            {/* Precision corner screws */}
-            <circle cx="9.2" cy="20.5" r="0.85" fill="#94a3b8" />
-            <circle cx="38.8" cy="20.5" r="0.85" fill="#94a3b8" />
-            {/* Subtle brushed drive platter arc */}
-            <circle cx="24" cy="25.5" r="4.5" fill="none" stroke="#94a3b8" strokeOpacity="0.45" strokeWidth="1" />
-            <circle cx="24" cy="25.5" r="1.4" fill="#94a3b8" opacity="0.6" />
-            {/* Dark front bay bezel strip with active LEDs */}
-            <rect x="8.5" y="32.2" width="31" height="5.2" rx="1.6" fill="#1e293b" />
-            <rect x="11.5" y="34.1" width="11" height="1.5" rx="0.75" fill="#475569" />
-            <circle cx="32.5" cy="34.8" r="1.2" fill="#22c55e" />
-            <circle cx="36.2" cy="34.8" r="1.2" fill="#38bdf8" />
+            <text x="14" y="24" textAnchor="middle" fontSize="6" fontWeight="700" fill="#e5e9ef">SD</text>
           </svg>
         );
 

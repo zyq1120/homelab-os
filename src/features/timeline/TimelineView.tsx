@@ -1,4 +1,5 @@
-import { tr } from "../../i18n/index.ts";
+import { tr, trServer } from "../../i18n/index.ts";
+import { fmtBytes } from "../../lib/format";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import type { ApRadioNode, ClientDevice } from "../../types/network";
 import { DeviceIcon } from "../../components/DeviceIcon";
@@ -34,6 +35,7 @@ import {
   type TimelineEntry,
   type TimelineGroup,
   type TimelineRow,
+  type TimelineTrafficPoint,
 } from "./timelineModel";
 import { useTimeline } from "./useTimeline";
 import "./timeline.css";
@@ -391,6 +393,66 @@ function DayScale({ day, now, activeId, onJump }: {
   );
 }
 
+/** Hourly proxy/direct traffic from the timeline API; empty hours are absent, not zero-filled. */
+export function TrafficSection({ traffic, note }: { traffic: TimelineTrafficPoint[]; note: string }) {
+  if (traffic.length === 0) {
+    if (!note) return null;
+    return (
+      <section aria-label={tr("小时流量")} className="flex items-center justify-between gap-3 border-b border-[var(--u5-hairline)] py-4 text-[length:var(--u5-fs-sm)]">
+        <span className="font-semibold text-[var(--u5-ink)]">{tr("小时流量")}</span>
+        <span className="text-[var(--u5-ink-3)]">{trServer(note)}</span>
+      </section>
+    );
+  }
+  const shown = traffic.slice(-96);
+  const upOf = (p: TimelineTrafficPoint) => p.proxyUp + p.directUp;
+  const downOf = (p: TimelineTrafficPoint) => p.proxyDown + p.directDown;
+  const max = Math.max(1, ...shown.map((p) => Math.max(upOf(p), downOf(p))));
+  const totalUp = shown.reduce((sum, p) => sum + upOf(p), 0);
+  const totalDown = shown.reduce((sum, p) => sum + downOf(p), 0);
+  const range = `${dayLabel(dayStart(shown[0].ts))} ${clock(shown[0].ts)} - ${dayLabel(dayStart(shown[shown.length - 1].ts))} ${clock(shown[shown.length - 1].ts)}`;
+  return (
+    <section aria-label={tr("小时流量")} className="border-b border-[var(--u5-hairline)] py-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[length:var(--u5-fs-sm)]">
+        <span className="font-semibold text-[var(--u5-ink)]">{tr("小时流量")}</span>
+        <span className="u5-mono text-[var(--u5-ink-2)]">
+          <span className="text-[var(--rate-up)]">↑ {fmtBytes(totalUp)}</span>
+          {" / "}
+          <span className="text-[var(--rate-down)]">↓ {fmtBytes(totalDown)}</span>
+        </span>
+      </div>
+      <div
+        role="img"
+        aria-label={`${tr("小时流量")} ${range} ↑ ${fmtBytes(totalUp)} / ↓ ${fmtBytes(totalDown)}`}
+        className="relative mt-3 flex h-24 items-stretch gap-[2px]"
+      >
+        <span aria-hidden className="absolute inset-x-0 top-1/2 border-t border-[var(--u5-hairline)]" />
+        {shown.map((p) => (
+          <div
+            key={p.ts}
+            className="flex min-w-0 flex-1 flex-col"
+            title={`${dayLabel(dayStart(p.ts))} ${clock(p.ts)} ↑ ${fmtBytes(upOf(p))} / ↓ ${fmtBytes(downOf(p))} (${tr("代理")} ${tr("上行")} ${fmtBytes(p.proxyUp)} ${tr("下行")} ${fmtBytes(p.proxyDown)}, ${tr("直连")} ${tr("上行")} ${fmtBytes(p.directUp)} ${tr("下行")} ${fmtBytes(p.directDown)})`}
+          >
+            <div className="flex h-1/2 flex-col justify-end">
+              <span className="block w-full bg-[var(--rate-up)] opacity-40" style={{ height: `${(p.directUp / max) * 100}%` }} />
+              <span className="block w-full bg-[var(--rate-up)]" style={{ height: `${(p.proxyUp / max) * 100}%` }} />
+            </div>
+            <div className="flex h-1/2 flex-col justify-start">
+              <span className="block w-full bg-[var(--rate-down)]" style={{ height: `${(p.proxyDown / max) * 100}%` }} />
+              <span className="block w-full bg-[var(--rate-down)] opacity-40" style={{ height: `${(p.directDown / max) * 100}%` }} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="u5-mono mt-1.5 flex items-center justify-between text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+        <span>{dayLabel(dayStart(shown[0].ts))} {clock(shown[0].ts)}</span>
+        <span>{tr("代理")} / {tr("直连")}</span>
+        <span>{dayLabel(dayStart(shown[shown.length - 1].ts))} {clock(shown[shown.length - 1].ts)}</span>
+      </div>
+    </section>
+  );
+}
+
 export function TimelineView({ mac, onSelectMac, onSelectClient, onBack }: {
   mac: string;
   onSelectMac: (mac?: string) => void;
@@ -519,6 +581,7 @@ export function TimelineView({ mac, onSelectMac, onSelectClient, onBack }: {
     </div>
   ) : (
     <div aria-busy={!t.ready && !t.error} className="u5-swap">
+      {!mac && <TrafficSection traffic={t.traffic} note={t.trafficNote} />}
       {days.map((d) => (
         <section key={d.start} aria-label={dayLabel(d.start)}>
           <div className={compact ? "tl-day" : "tl-day tl-grid"}>

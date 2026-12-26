@@ -370,3 +370,40 @@ func TestParserAllocationsAndUDPActivity(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// OpenClash deployments have no Nikki config and therefore no bypass list:
+// direct attribution must cover every known LAN client, while tuples the
+// Mihomo core owns stay excluded so proxy bytes are never double-counted.
+func TestDirectFlowsWithoutNikkiConfig(t *testing.T) {
+	dir := t.TempDir()
+	ctPath := filepath.Join(dir, "ct")
+	g := NewDirectGatewayTracker()
+	g.NikkiConfigPath = filepath.Join(dir, "nikki") // absent, as on OpenClash
+	g.DNSLogPath = filepath.Join(dir, "dns")
+	g.ConntrackPath = ctPath
+	g.LastNetRefresh = time.Now()
+	ipToMac := map[string]string{"192.0.2.150": "02:00:00:00:06:01", "192.0.2.50": "02:00:00:00:06:50"}
+	line := func(src, dst string, sport, up, down int) string {
+		return fmt.Sprintf("ipv4 2 tcp 6 100 ESTABLISHED src=%s dst=%s sport=%d dport=443 packets=2 bytes=%d src=%s dst=203.0.113.80 sport=443 dport=%d packets=2 bytes=%d mark=0 zone=0 use=2\n",
+			src, dst, sport, up, dst, sport, down)
+	}
+	writeTestFixture(t, ctPath,
+		line("192.0.2.150", "1.2.3.4", 41000, 1000, 5000)+
+			line("192.0.2.50", "5.6.7.8", 42000, 2000, 9000))
+	now := time.Now()
+	_ = g.PollDirectFlows(ipToMac, nil, now) // baseline
+	writeTestFixture(t, ctPath,
+		line("192.0.2.150", "1.2.3.4", 41000, 1800, 9500)+
+			line("192.0.2.50", "5.6.7.8", 42000, 2600, 12000))
+	owned := map[DirectFlowKey]struct{}{{
+		Proto: 6, Src: netip.MustParseAddr("192.0.2.50"), Sport: 42000,
+		Dst: netip.MustParseAddr("5.6.7.8"), Dport: 443,
+	}: {}}
+	flows := g.PollDirectFlows(ipToMac, owned, now.Add(2*time.Second))
+	if len(flows) != 1 {
+		t.Fatalf("expected only the non-Mihomo flow, got %d: %#v", len(flows), flows)
+	}
+	if flows[0].SourceIP != "192.0.2.150" || flows[0].DeltaUp != 800 || flows[0].DeltaDown != 4500 {
+		t.Fatalf("ruijie-aggregate direct delta wrong: %#v", flows[0])
+	}
+}

@@ -31,9 +31,12 @@ type UPnPLease struct {
 }
 
 type UPnPStatus struct {
-	Known   bool        `json:"known"`
-	Enabled bool        `json:"enabled"`
-	Leases  []UPnPLease `json:"leases"`
+	Known   bool `json:"known"`
+	Enabled bool `json:"enabled"`
+	// Available is true when the UPnP service is enabled and its lease
+	// state could be read (including a known-empty list).
+	Available bool        `json:"available"`
+	Leases    []UPnPLease `json:"leases"`
 }
 
 type UPnPDeps struct {
@@ -139,11 +142,14 @@ func (d UPnPDeps) Status() UPnPStatus {
 			if lines != len(st.Leases) {
 				st.Known = false
 			}
-		} else if !st.Enabled && errors.Is(err, os.ErrNotExist) {
-			// A disabled daemon never creates its tmpfs lease file: that is a known empty list.
+		} else if errors.Is(err, os.ErrNotExist) {
+			// miniupnpd creates the tmpfs lease file only when the first
+			// mapping is requested, so a missing file (enabled or not) is
+			// a known empty list, not an unreadable one.
 			st.Known = true
 		}
 	}
+	st.Available = st.Enabled && st.Known
 	return st
 }
 

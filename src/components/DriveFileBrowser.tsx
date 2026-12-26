@@ -5,6 +5,7 @@ import { uploadDriveFiles } from "../engine/liveAdapter";
 import { DriveActionDialog, type DriveActionTarget } from "./DriveActionDialog";
 import { IconCircleAlert as AlertCircle, IconCheck as Check, IconX as X } from "./v5/KubaiIcons";
 import { useDriveBrowser } from "../features/drive/useDriveBrowser";
+import { wireIdForDriveRoot } from "../features/drive/driveTypes";
 import { DriveRootCards } from "../features/drive/DriveShared";
 import { DriveToolbar } from "../features/drive/DriveToolbar";
 import { DriveEntryList } from "../features/drive/DriveEntryList";
@@ -17,7 +18,7 @@ import {
 } from "../features/drive/DriveActionModals";
 
 export const DriveFileBrowser = memo(function DriveFileBrowser({
-  initialRoot = "nvme",
+  initialRoot = wireIdForDriveRoot("sd"),
   hideRootCards = false,
   onRootRestored,
 }: {

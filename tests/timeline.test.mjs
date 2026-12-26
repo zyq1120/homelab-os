@@ -5,7 +5,7 @@ import { createServer } from "vite";
 const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: "custom", logLevel: "error" });
 after(() => vite.close());
 const model = await vite.ssrLoadModule("/src/features/timeline/timelineModel.ts");
-const { foldTimeline, groupByDay, mergeEntries, groupOf } = model;
+const { foldTimeline, groupByDay, mergeEntries, mergeTraffic, sanitizeTraffic, groupOf } = model;
 
 const noon = new Date(2026, 11, 15, 12, 0, 0).getTime();
 const MIN = 60_000;
@@ -60,4 +60,35 @@ test("TL06 the old connection log address opens the timeline, which keeps its de
   const route = parseRouteFromUrl("/timeline", "?mac=02:00:00:00:00:0a", "");
   assert.equal(route.policyMac, "02:00:00:00:00:0A");
   assert.equal(new URL(buildRouteUrl(route), "http://192.0.2.1").searchParams.get("mac"), "02:00:00:00:00:0A");
+});
+
+test("TL07 hourly traffic keeps only sampled hours and merges without duplicates", () => {
+  const hour = 3_600_000;
+  const point = (h, down) => ({ ts: noon + h * hour, proxyDown: down, proxyUp: down / 10, directDown: 5, directUp: 1, conns: 2 });
+  assert.deepEqual(sanitizeTraffic(undefined), []);
+  assert.deepEqual(
+    sanitizeTraffic([point(1, 100), point(0, 50), point(1, 200), { ts: -1 }, { ts: noon, proxyDown: -3 }]).map((p) => [p.ts, p.proxyDown]),
+    [[noon, 0], [noon + hour, 200]],
+  );
+  const merged = mergeTraffic([point(-2, 10), point(-1, 20)], [point(-1, 99), point(0, 30)], noon - hour);
+  assert.deepEqual(merged.map((p) => p.proxyDown), [10, 99, 30]);
+});
+
+test("TL08 hourly traffic renders up/down bars, and the empty note when there are no samples", async () => {
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { TrafficSection } = await vite.ssrLoadModule("/src/features/timeline/TimelineView.tsx");
+  const hour = 3_600_000;
+  const traffic = [
+    { ts: noon, proxyDown: 1024 ** 3, proxyUp: 100 * 1024 ** 2, directDown: 512 * 1024 ** 2, directUp: 10 * 1024 ** 2, conns: 3 },
+    { ts: noon + hour, proxyDown: 2 * 1024 ** 3, proxyUp: 200 * 1024 ** 2, directDown: 0, directUp: 0, conns: 5 },
+  ];
+  const html = renderToStaticMarkup(createElement(TrafficSection, { traffic, note: "" }));
+  assert.match(html, /小时流量/);
+  assert.match(html, /↑ 310 MB \/ ↓ 3\.5 GB/);
+  assert.match(html, /var\(--rate-up\)/);
+  assert.match(html, /var\(--rate-down\)/);
+  const empty = renderToStaticMarkup(createElement(TrafficSection, { traffic: [], note: "暂无历史流量采样记录" }));
+  assert.match(empty, /小时流量.*暂无历史流量采样记录/s);
+  assert.equal(renderToStaticMarkup(createElement(TrafficSection, { traffic: [], note: "" })), "");
 });

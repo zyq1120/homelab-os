@@ -10,7 +10,7 @@ import { Button, IconButton, SummaryStrip } from "../ui/Primitives";
 import { CapsuleSeg } from "../v5/UniFiPrimitives";
 import { useConfirmedAction, useControlStatus } from "./controlHooks";
 import {
-  SQM_MODES, fetchSqm, fetchUpnp, fmtCount, fmtSize, sqmBody,
+  SQM_MODES, fetchSqm, fetchUpnp, fmtCount, fmtSize, sqmBody, upnpStateLabel,
   type SqmModeKey, type SqmQueue, type SqmState, type UpnpLease, type UpnpState,
 } from "./controlModel";
 
@@ -200,7 +200,7 @@ export function UpnpAudit() {
     <section className="ui-panel overflow-hidden">
       <div className="flex items-center justify-between gap-2 px-4 py-3.5 ui-hairline-b">
         <h2 className="text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">{tr("UPnP 映射")}</h2>
-        <span className="text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{failed ? tr("读取失败") : !state ? tr("读取中") : state.enabled ? tr("{0} 条", state.leases.length) : tr("未启用")}</span>
+        <span className="text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{upnpStateLabel(state, failed)}</span>
       </div>
       {action.error && <p role="alert" className="control-error mx-4 mt-3">{action.error}</p>}
       {state && state.leases.length > 0 && (

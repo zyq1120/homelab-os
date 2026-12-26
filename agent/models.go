@@ -21,6 +21,8 @@ type (
 	RadioTelemetry       = model.RadioTelemetry
 	APNodeTelemetry      = model.APNodeTelemetry
 	TelemetrySnapshot    = model.TelemetrySnapshot
+	SensorTelemetry      = model.SensorTelemetry
+	DNSTelemetry         = model.DNSTelemetry
 	SpeedTestResult      = model.SpeedTestResult
 	SpeedSample          = model.SpeedSample
 	SpeedSamples         = model.SpeedSamples
@@ -47,19 +49,19 @@ type SpeedHistoryItem struct {
 	UpMbps      *float64     `json:"upMbps"`
 	// Achievement vs the carrier contract rate, computed at read time
 	// for WAN records only; absent when no contract rate is known.
-	DownPct *float64 `json:"downPct,omitempty"`
-	UpPct   *float64 `json:"upPct,omitempty"`
-	DownBytes   int64        `json:"downBytes,omitempty"` // data used by the test; 0 on records made before it was counted
-	UpBytes     int64        `json:"upBytes,omitempty"`
-	LatencyMs   float64      `json:"latencyMs"`
-	JitterMs    float64      `json:"jitterMs"`
-	Target      string       `json:"target"`
-	Room        string       `json:"room,omitempty"`
-	PointX      float64      `json:"pointX,omitempty"`
-	PointY      float64      `json:"pointY,omitempty"`
-	Device      string       `json:"device,omitempty"`
-	Note        string       `json:"note,omitempty"`
-	Source      string       `json:"source,omitempty"`
+	DownPct   *float64 `json:"downPct,omitempty"`
+	UpPct     *float64 `json:"upPct,omitempty"`
+	DownBytes int64    `json:"downBytes,omitempty"` // data used by the test; 0 on records made before it was counted
+	UpBytes   int64    `json:"upBytes,omitempty"`
+	LatencyMs float64  `json:"latencyMs"`
+	JitterMs  float64  `json:"jitterMs"`
+	Target    string   `json:"target"`
+	Room      string   `json:"room,omitempty"`
+	PointX    float64  `json:"pointX,omitempty"`
+	PointY    float64  `json:"pointY,omitempty"`
+	Device    string   `json:"device,omitempty"`
+	Note      string   `json:"note,omitempty"`
+	Source    string   `json:"source,omitempty"`
 }
 
 type FloorplanPoint struct {

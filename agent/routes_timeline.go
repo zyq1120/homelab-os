@@ -11,6 +11,7 @@ import (
 
 	"homelab-agent/internal/httpx"
 	"homelab-agent/internal/ops"
+	"homelab-agent/internal/traffic"
 )
 
 // timelineEntry is one event of the whole-home timeline. Exactly one of Client
@@ -25,6 +26,11 @@ type timelineEntry struct {
 type timelinePage struct {
 	OK      bool            `json:"ok"`
 	Entries []timelineEntry `json:"entries"` // newest first
+	// Traffic carries hourly proxy/direct samples from the retained
+	// minute buckets; empty (with TrafficNote) when nothing was recorded,
+	// never fabricated zeros.
+	Traffic     []traffic.TrafficTimelinePoint `json:"traffic,omitempty"`
+	TrafficNote string                         `json:"trafficNote,omitempty"`
 	// Next is the `until` of the following page; 0 when this one reaches `since`.
 	Next int64 `json:"next"`
 	// DevicesSince is set when device events older than it are no longer in memory.
@@ -140,6 +146,12 @@ func (h timelineRoutes) serve(w http.ResponseWriter, r *http.Request) {
 	var olderCut int64
 	if audit.Next != "" {
 		olderCut = audit.Events[len(audit.Events)-1].Ts
+	}
+	if h.a.sub.traffic != nil {
+		page.Traffic = h.a.sub.traffic.HourlyTrafficPoints(since/1000, until/1000)
+	}
+	if len(page.Traffic) == 0 {
+		page.TrafficNote = "暂无历史流量采样记录"
 	}
 	page.Entries, page.Next = cutTimelinePage(entries, limit, olderCut, audit.UnreadTo)
 	if page.Next != 0 && page.Next < since {

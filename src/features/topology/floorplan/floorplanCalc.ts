@@ -264,42 +264,17 @@ function clampPinToLayout(coord: ApPinCoord, layout: Pick<FloorplanLayoutConfig,
   };
 }
 
-function fallbackPinForIndex(idx: number, total: number, layout: FloorplanLayoutConfig): ApPinCoord {
-  if (layout.rooms.length > 0) {
-    const room = layout.rooms[idx % layout.rooms.length];
-    return clampPinToLayout({ x: room.probePos[0], y: room.probePos[1] }, layout);
-  }
-  const frac = (idx + 1) / (total + 1);
-  return clampPinToLayout({ x: layout.widthMm * frac, y: layout.heightMm * 0.5 }, layout);
-}
-
-export function computeDefaultPinsForLayout(apNodes: ApRadioNode[], layout: FloorplanLayoutConfig): ApCoordsMap {
-  const out: ApCoordsMap = {};
-  const defaults = layout.defaultApPins;
-  apNodes.forEach((ap, idx) => {
-    const direct = defaults?.[ap.id];
-    if (direct) {
-      out[ap.id] = clampPinToLayout(direct, layout);
-      return;
-    }
-    const legacyKey = LEGACY_PIN_SLOTS[idx];
-    const legacy = legacyKey ? defaults?.[legacyKey] : undefined;
-    if (legacy) {
-      out[ap.id] = clampPinToLayout(legacy, layout);
-      return;
-    }
-    out[ap.id] = fallbackPinForIndex(idx, apNodes.length, layout);
-  });
-  return out;
-}
-
+/**
+ * Only pins the user actually placed (locally or saved on the agent) are
+ * shown. There is no default/fallback placement: an AP without a user pin
+ * is simply not drawn and does not feed the heat model.
+ */
 export function resolveApPinsForLayout(
   apNodes: ApRadioNode[],
   layout: FloorplanLayoutConfig,
   localPins: ApCoordsMap,
   remotePins?: ApCoordsMap | null,
 ): ApCoordsMap {
-  const defaults = computeDefaultPinsForLayout(apNodes, layout);
   const out: ApCoordsMap = {};
   apNodes.forEach((ap, idx) => {
     const legacyKey = LEGACY_PIN_SLOTS[idx];
@@ -307,8 +282,7 @@ export function resolveApPinsForLayout(
       localPins[ap.id] ||
       remotePins?.[ap.id] ||
       (legacyKey ? localPins[legacyKey] : undefined) ||
-      (legacyKey ? remotePins?.[legacyKey] : undefined) ||
-      defaults[ap.id];
+      (legacyKey ? remotePins?.[legacyKey] : undefined);
     if (picked) {
       out[ap.id] = clampPinToLayout(picked, layout);
     }

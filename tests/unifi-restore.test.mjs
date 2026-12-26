@@ -104,15 +104,17 @@ test("phone pages render unified 5-icon Liquid Glass dock across all routes", as
 test("mobile hardware specs stack each label above its full value with the original type and colors", async () => {
   const { HardwareRadioV5 } = await component("v5/HardwareRadioV5");
   const snap = createLiveBaseSnapshot();
-  snap.router.cpuModel = "Intel N150 (4C / 4T)";
+  snap.router.cpuModel = "RK3568 (4C)";
   const html = render(HardwareRadioV5, { snap, subTab: "ports" });
   const specs = html.split("平台规格、内置存储与接口状态")[1].split("</dl>")[0];
   assert.match(specs, /<dl class="[^"]*grid-cols-1[^"]*text-\[(?:12px|(?:length:)?var\(--u5-fs-sm\))\].*grid-cols-2/);
   assert.equal(specs.match(/flex-col[^"]*md:flex-row/g)?.length, 4);
-  for (const label of ["处理器", "温控芯片", "网卡阵列", "温控阈值"]) assert.ok(specs.includes(">" + label + "</dt>"));
+  for (const label of ["处理器", "温控芯片", "网卡", "温控阈值"]) assert.ok(specs.includes(">" + label + "</dt>"), label);
   assert.equal(specs.match(/<dt class="[^"]*text-\[var\(--u5-ink-3\)\]"/g)?.length, 4);
   assert.equal(specs.match(/<dd class="u5-mono font-medium text-\[var\(--u5-ink\)\]/g)?.length, 4);
-  assert.doesNotMatch(specs, / truncate|line-clamp/);
+  // Full value wraps on mobile; only the desktop row may truncate.
+  assert.doesNotMatch(specs, /line-clamp/);
+  assert.equal(specs.match(/\[overflow-wrap:anywhere\] md:truncate/g)?.length, 4);
   assert.ok(specs.includes(snap.router.cpuModel));
 });
 
@@ -744,12 +746,14 @@ test("UI14 overview strips ignore idle devices and adapt to container width", ()
 
 test("UI15 unavailable fan, automatic stop and active PWM are distinct", async () => {
   const { HardwareRadioV5 } = await component("v5/HardwareRadioV5");
-  for (const [available,rpm,dutyPct,label] of [[false,0,0,"—"],[true,0,0,"自动停转"],[true,800,47,"47%"]]) {
+  // R5C is passively cooled: no PWM row. Unavailable, stopped (0 RPM) and
+  // spinning fans read distinctly, and no register value is shown.
+  for (const [available,rpm,label] of [[false,0,"无风扇（被动散热）"],[true,0,"0 RPM"],[true,800,"800 RPM"]]) {
     const snap = phoneData();
-    snap.router.fan = {available,mode:"auto",rpm,dutyPct,pwm:120};
-    const row = render(HardwareRadioV5,{snap,subTab:"ports"}).split("PWM 占空比").at(-1).split("平台规格")[0];
-    assert.ok(row.includes(label));
-    assert.equal(row.includes("寄存器 120"),available);
+    snap.router.fan = {available,mode:"auto",rpm,dutyPct:47,pwm:120};
+    const html = render(HardwareRadioV5,{snap,subTab:"ports"});
+    assert.ok(html.includes(label), label);
+    assert.doesNotMatch(html, /PWM 占空比|寄存器 120/);
   }
 });
 
@@ -868,7 +872,8 @@ test("every hop on the connection path has an icon and weak Wi-Fi is not shown a
   for (const compact of [false, true]) {
     const html = render(ClientPathStrip, { client, snap, compact });
     assert.equal(html.match(/data-hop/g).length, 4);
-    assert.equal(html.match(/id="hgBe6500Side"/g).length, 1);
+    assert.equal(html.match(/id="hgApBody"/g)?.length, 1);
+    assert.match(html, /aria-label="NanoPi R5C 机箱"/);
     assert.match(html, /china-telecom\.svg/);
     assert.match(html, /text-\[var\(--u5-bad\)\]/);
   }

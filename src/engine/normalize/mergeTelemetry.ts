@@ -64,11 +64,42 @@ export function mergeLiveTelemetry(
 
   const wanOnline = sys.wanOnline === true;
   const wanIpStr = typeof sys.wanIp === "string" && sys.wanIp ? sys.wanIp : undefined;
+  // Dial state comes from the agent; a missing address alone never proves
+  // "not dialed" (the interface name may simply differ from the guess).
+  const wanState: "dialed" | "not-dialed" | "unknown" =
+    sys.wanState === "dialed" || sys.wanState === "not-dialed" || sys.wanState === "unknown"
+      ? sys.wanState
+      : wanIpStr
+        ? "dialed"
+        : "unknown";
+  const wanIface = typeof sys.wanIface === "string" && sys.wanIface ? sys.wanIface : undefined;
   const wanLabel = wanIpStr
     ? `WAN (PPPoE) / ${wanIpStr}`
-    : wanOnline
+    : wanState === "dialed" || wanOnline
       ? tr("WAN (PPPoE) (在线)")
-      : tr("WAN 未拨号");
+      : wanState === "not-dialed"
+        ? tr("WAN 未拨号")
+        : tr("WAN 状态未知");
+  const contractDownRaw = finiteNum(live?.contractDownMbps);
+  const contractUpRaw = finiteNum(live?.contractUpMbps);
+  const contractDownMbps = contractDownRaw !== undefined && contractDownRaw > 0 ? contractDownRaw : undefined;
+  const contractUpMbps = contractUpRaw !== undefined && contractUpRaw > 0 ? contractUpRaw : undefined;
+  const contractSource =
+    typeof live?.contractSource === "string" && live.contractSource ? live.contractSource : "unknown";
+  const nextSensors = Array.isArray(sys.sensors)
+    ? sys.sensors
+        .filter((s) => s && typeof s === "object" && typeof s.id === "string" && s.id)
+        .map((s) => {
+          const temp = finiteNum(s.tempC);
+          const tempC = temp !== undefined && temp > 0 ? temp : undefined;
+          return {
+            id: s.id as string,
+            label: typeof s.label === "string" && s.label ? s.label : (s.id as string),
+            tempC,
+            available: s.available === true && tempC !== undefined,
+          };
+        })
+    : undefined;
 
   const tailscaleRaw =
     live?.tailscale && typeof live.tailscale === "object" && !Array.isArray(live.tailscale)
@@ -113,7 +144,19 @@ export function mergeLiveTelemetry(
     ispDisplay: typeof sys.wanIsp === "string" && sys.wanIsp ? sys.wanIsp : undefined,
     ispAsn: typeof sys.wanAsn === "string" && sys.wanAsn ? sys.wanAsn : undefined,
     ispCarrierId: sys.wanCarrierId || undefined,
-    publicState: wanIpStr ? (tr("PPPoE 已拨号 / 桥接直通")) : (tr("WAN 未拨号")),
+    ispPeakMbps: contractDownMbps ?? 0,
+    contractDownMbps,
+    contractUpMbps,
+    contractSource,
+    wanIface,
+    wanState,
+    sensors: nextSensors,
+    publicState:
+      wanState === "dialed"
+        ? tr("PPPoE 已拨号 / 桥接直通")
+        : wanState === "not-dialed"
+          ? tr("WAN 未拨号")
+          : tr("状态未知"),
   };
   const nextRouter = reuseObjectIfEqual(base.router, nextRouterRaw, 4);
 
@@ -135,9 +178,9 @@ export function mergeLiveTelemetry(
     const device = typeof d.device === "string" ? d.device : "";
     const idStr = cleanStr(d.id);
     if (!mount && !device && !idStr) continue;
-    const isSata = mount.includes("sata") || device.includes("sda");
     const isSD = device.includes("mmcblk0");
-    const isEMMC = device.includes("mmcblk2");
+    const isEMMC = device.includes("mmcblk2") || device.includes("mmcblk1");
+    const isUsb = device.includes("sda") || mount.toLowerCase().includes("usb");
     const healthPct = finiteNum(d.healthPct);
     const powerOnHours = finiteNum(d.powerOnHours);
     const tbwTb = finiteNum(d.tbwTb);
@@ -149,7 +192,7 @@ export function mergeLiveTelemetry(
       name: (typeof d.name === "string" && d.name) || mount || device || idStr,
       model: (typeof d.model === "string" && d.model) || device,
       busType: "Built-in",
-      interface: isSD ? "SD 卡" : isEMMC ? "eMMC" : isSata ? "Internal SATA 3.0" : "M.2 NVMe",
+      interface: isSD ? "SD 卡" : isEMMC ? "eMMC" : isUsb ? "USB 3.0 (nofail)" : "—",
       mountPoint: mount,
       filesystem: (typeof d.filesystem === "string" && d.filesystem) || "ext4",
       role: (typeof d.role === "string" && d.role) || device,
@@ -419,7 +462,7 @@ export function mergeLiveTelemetry(
       id: rp.name,
       name: rp.name,
       behavior: rp.behavior === "ipcidr" || rp.behavior === "classical" ? rp.behavior : "domain",
-      target: "Nikki",
+      target: tr("代理内核"),
       ruleCount: ruleCount !== undefined ? ruleCount : 0,
       hits: 0,
       trafficGb: 0,
@@ -450,7 +493,7 @@ export function mergeLiveTelemetry(
         proxyRatePending: mihomoRaw.proxyRatePending,
         memorySource: typeof mihomoRaw.memorySource === "string" ? mihomoRaw.memorySource : undefined,
         mode: mMode,
-        tunStack: "Nikki / tproxy",
+        tunStack: typeof mihomoRaw.tunStack === "string" && mihomoRaw.tunStack ? mihomoRaw.tunStack : "—",
         memoryMb: finiteNum(mihomoRaw.memoryMb),
         activeConnections: finiteNum(mihomoRaw.connections),
         proxyTrafficGb: finiteNum(mihomoRaw.proxyTrafficGb),
@@ -460,12 +503,12 @@ export function mergeLiveTelemetry(
       }
     : {
         online: false,
-        version: tr("未启动 (Nikki 已停止)"),
+        version: tr("未启动"),
         path: base.mihomo.path.length === 0 ? base.mihomo.path : [],
         proxyRates: base.mihomo.proxyRates.length === 0 ? base.mihomo.proxyRates : [],
         rates: mergeRates(base.mihomo.rates, mihomoRaw?.rates),
         mode: "direct" as MihomoMode,
-        tunStack: tr("底座直连"),
+        tunStack: "—",
         memoryMb: undefined,
         activeConnections: finiteNum(mihomoRaw?.connections),
         proxyTrafficGb: undefined,
@@ -595,6 +638,25 @@ export function mergeLiveTelemetry(
   const nextTraffic24h = reuseObjectIfEqual(base.traffic24h, rawTraffic24h, 2);
   const nextActiveApps = reuseObjectIfEqual(base.activeApps, rawActiveApps, 3);
 
+  // Real DNS chain from the agent; absent config renders as "—", never a guess.
+  const dnsRaw =
+    live?.dns && typeof live.dns === "object" && !Array.isArray(live.dns) ? live.dns : undefined;
+  const dnsText = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "—");
+  const nextDns = reuseObjectIfEqual(
+    base.dns,
+    {
+      ...base.dns,
+      mode: dnsText(dnsRaw?.mode),
+      upstreamCn: dnsText(dnsRaw?.upstreamCn),
+      upstreamGlobal: dnsText(dnsRaw?.upstreamGlobal),
+      servers: Array.isArray(dnsRaw?.servers)
+        ? dnsRaw.servers.filter((s): s is string => typeof s === "string" && Boolean(s))
+        : undefined,
+      source: typeof dnsRaw?.source === "string" && dnsRaw.source ? dnsRaw.source : undefined,
+    },
+    2,
+  );
+
   return {
     ...base,
     freshness: "live",
@@ -630,6 +692,7 @@ export function mergeLiveTelemetry(
       ? base.ruleProviders
       : reuseArrayIfEqual(base.ruleProviders, nextRuleProvidersRaw, (r) => r.id),
     tailscale: nextTailscale,
+    dns: nextDns,
     plugins: nextPlugins,
     sqm: nextSqm,
     ispTimeline: nextIspTimeline,

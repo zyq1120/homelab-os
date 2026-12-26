@@ -142,12 +142,13 @@ function segmentsIntersect(
 
 /**
  * Estimates downlink (phone RX) offset from AP-measured uplink RSSI (AP RX).
- * AP radios report EIRP TxPower (~31 dBm 5G / ~28 dBm 2.4G); smartphones transmit ~20 dBm
- * with partial AP LNA asymmetry, yielding a bounded +0..+8 dB conversion (typically +6 dB on 5G).
+ * AP radios report EIRP TxPower; smartphones transmit ~20 dBm with partial
+ * AP LNA asymmetry, yielding a bounded +0..+8 dB conversion. When the AP TX
+ * power was not measured, no offset is invented and 0 is returned.
  */
-export function computeDownlinkOffsetDb(apTxPowerDbm: number | undefined, band: "5g" | "2.4g"): number {
-  const fallbackTx = band === "5g" ? 31 : 28;
-  const tx = typeof apTxPowerDbm === "number" && apTxPowerDbm > 10 && apTxPowerDbm <= 36 ? apTxPowerDbm : fallbackTx;
+export function computeDownlinkOffsetDb(apTxPowerDbm: number | null | undefined, band: "5g" | "2.4g"): number {
+  if (typeof apTxPowerDbm !== "number" || !Number.isFinite(apTxPowerDbm) || apTxPowerDbm <= 10 || apTxPowerDbm > 36) return 0;
+  const tx = apTxPowerDbm;
   const baseline = band === "5g" ? 25 : 23;
   return Math.max(0, Math.min(8, Math.round(tx - baseline)));
 }
@@ -326,7 +327,7 @@ export function buildCalibratedBandField(
   walls: WallSeg[],
   rooms: RoomPolyDef[],
   surveys: FloorplanSurvey[],
-  liveTxPowerDbm?: number,
+  liveTxPowerDbm?: number | null,
   primaryApId?: string,
   boundsMm?: FloorplanBoundsMm,
 ): CalibratedBandField {

@@ -113,13 +113,18 @@ type DirectGatewayTracker struct {
 	ConntrackPath   string
 	MaxDNSLogBytes  int64
 
-	BypassedMACs   map[string]struct{}
-	nikkiMtime     time.Time
-	LastNikkiCheck time.Time
-	mapped         map[netip.Addr]string
-	candidates     []candidateFlow
-	dnsReader      *bufio.Reader
-	dnsDiscard     bool
+	BypassedMACs map[string]struct{}
+	// nikkiConfigPresent records whether a Nikki UCI config exists at all.
+	// Without one (e.g. an OpenClash deployment) there is no bypass list to
+	// restrict direct-flow attribution to, so every known LAN client is a
+	// candidate and Mihomo-owned tuples are excluded by tuple matching.
+	nikkiConfigPresent bool
+	nikkiMtime         time.Time
+	LastNikkiCheck     time.Time
+	mapped             map[netip.Addr]string
+	candidates         []candidateFlow
+	dnsReader          *bufio.Reader
+	dnsDiscard         bool
 
 	// ujail-safe DNS log tail state
 	dnsOffset     int64
@@ -282,8 +287,10 @@ func (t *DirectGatewayTracker) refreshBypassedMACsLocked(now time.Time) {
 	t.LastNikkiCheck = now
 	fi, err := os.Stat(t.NikkiConfigPath)
 	if err != nil {
+		t.nikkiConfigPresent = false
 		return
 	}
+	t.nikkiConfigPresent = true
 	if !t.nikkiMtime.IsZero() && fi.ModTime().Equal(t.nikkiMtime) {
 		return
 	}

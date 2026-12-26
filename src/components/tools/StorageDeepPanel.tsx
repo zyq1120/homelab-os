@@ -18,7 +18,6 @@ import {
   getJSON,
   postJSON,
   usageTiles,
-  useGuardedAction,
   type UsageResult,
 } from "./toolsApi";
 import {
@@ -29,6 +28,7 @@ import {
   type DiskRoot,
 } from "../../features/drive/StorageDiskSection";
 import { SambaSection } from "../../features/drive/StorageSambaSection";
+import { wireIdForDriveRoot } from "../../features/drive/driveTypes";
 
 export { WakeList };
 
@@ -167,7 +167,7 @@ function UsageSection({
   hideRootSwitcher?: boolean;
   header?: ReactNode;
 }) {
-  const [innerRoot, setInnerRoot] = useState<DiskRoot>(controlledRoot ?? "nvme");
+  const [innerRoot, setInnerRoot] = useState<DiskRoot>(controlledRoot ?? "sd");
   const root = controlledRoot ?? innerRoot;
   const [path, setPath] = useState("/");
   const [result, setResult] = useState<UsageResult | null>(null);
@@ -177,7 +177,6 @@ function UsageSection({
   const [error, setError] = useState("");
   const abort = useRef<AbortController | null>(null);
   const prevRootRef = useRef<DiskRoot>(root);
-  const { armed, running, press } = useGuardedAction([root, path].join(":"));
   const cached = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
 
@@ -196,7 +195,7 @@ function UsageSection({
     setError("");
     cached.current = ctrl;
     getJSON<{ cached: boolean; result?: UsageResult }>(
-      `/api/v1/tools/storage/usage?root=${root}&path=${encodeURIComponent(path)}`,
+      `/api/v1/tools/storage/usage?root=${wireIdForDriveRoot(root)}&path=${encodeURIComponent(path)}`,
       ctrl.signal,
     )
       .then((res) => {
@@ -222,7 +221,7 @@ function UsageSection({
     abort.current = ctrl;
     setScanning(true);
     setError("");
-    return postJSON<{ result: UsageResult }>("/api/v1/tools/storage/usage", { root, path }, token, ctrl.signal)
+    return postJSON<{ result: UsageResult }>("/api/v1/tools/storage/usage", { root: wireIdForDriveRoot(root), path }, token, ctrl.signal)
       .then((res) => {
         if (!ctrl.signal.aborted) setResult(res.result);
       })
@@ -245,15 +244,6 @@ function UsageSection({
       onClick={() => abort.current?.abort()}
     >
       <Square size={11} />{" "}{tr("停止")}
-    </Button>
-  ) : root === "sata" ? (
-    <Button
-      variant={armed === "scan" ? "danger-solid" : "secondary"}
-      className="min-w-[64px] shrink-0 justify-center tool-touch"
-      disabled={loadingCache || running === "scan"}
-      onClick={() => press("scan", "storage.scan", `sata:${path}`, scan, (e) => setError(errorText(e)))}
-    >
-      {armed === "scan" ? tr("确认唤醒") : tr("扫描")}
     </Button>
   ) : (
     <Button
@@ -344,11 +334,6 @@ function UsageSection({
           <span className="shrink-0 u5-mono text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
             {result ? `${fmtBytes(result.totalKb * 1024)} / ${fmtTime(result.scannedAt)}` : "-"}
           </span>
-        </div>
-      )}
-      {root === "sata" && !scanning && (
-        <div className="tool-note" data-tone="warn">
-          {tr("扫描会唤醒机械盘并让它保持运转到扫描结束。{0}", result ? tr("下方为上次扫描的结果。") : "")}
         </div>
       )}
       {scanning && (

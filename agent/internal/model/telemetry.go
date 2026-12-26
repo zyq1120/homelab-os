@@ -112,27 +112,35 @@ type TrafficTotals struct {
 }
 
 type SystemTelemetry struct {
-	Host           string               `json:"host"`
-	OSVersion      string               `json:"osVersion"`
-	KernelVersion  string               `json:"kernelVersion"`
-	CPUPct         *float64             `json:"cpuPct"`
-	CPUCores       [4]*float64          `json:"cpuCores"`
-	MemUsedGB      *float64             `json:"memUsedGb"`
-	MemTotalGB     *float64             `json:"memTotalGb"`
-	UptimeSec      int64                `json:"uptimeSec"`
-	TempC          *float64             `json:"tempC"`
-	GPUTempC       *float64             `json:"gpuTempC,omitempty"`
-	NICTempC       *float64             `json:"nicTempC,omitempty"`
-	WiFiTempC      *float64             `json:"wifiTempC,omitempty"`
-	CPUPowerW      *float64             `json:"cpuPowerW,omitempty"`
-	Load1          *float64             `json:"load1"`
-	LanIP          string               `json:"lanIp,omitempty"`
-	WanIP          string               `json:"wanIp"`
-	WanAddress     *WANAddressSummary   `json:"wanAddress,omitempty"`
-	WanISP         string               `json:"wanIsp,omitempty"`
-	WanASN         string               `json:"wanAsn,omitempty"`
-	WanCarrierID   string               `json:"wanCarrierId,omitempty"`
-	WanOnline      bool                 `json:"wanOnline"`
+	Host          string             `json:"host"`
+	OSVersion     string             `json:"osVersion"`
+	KernelVersion string             `json:"kernelVersion"`
+	CPUPct        *float64           `json:"cpuPct"`
+	CPUCores      [4]*float64        `json:"cpuCores"`
+	MemUsedGB     *float64           `json:"memUsedGb"`
+	MemTotalGB    *float64           `json:"memTotalGb"`
+	UptimeSec     int64              `json:"uptimeSec"`
+	TempC         *float64           `json:"tempC"`
+	GPUTempC      *float64           `json:"gpuTempC,omitempty"`
+	NICTempC      *float64           `json:"nicTempC,omitempty"`
+	WiFiTempC     *float64           `json:"wifiTempC,omitempty"`
+	CPUPowerW     *float64           `json:"cpuPowerW,omitempty"`
+	Load1         *float64           `json:"load1"`
+	LanIP         string             `json:"lanIp,omitempty"`
+	WanIP         string             `json:"wanIp"`
+	WanAddress    *WANAddressSummary `json:"wanAddress,omitempty"`
+	WanISP        string             `json:"wanIsp,omitempty"`
+	WanASN        string             `json:"wanAsn,omitempty"`
+	WanCarrierID  string             `json:"wanCarrierId,omitempty"`
+	WanOnline     bool               `json:"wanOnline"`
+	// WanIface is the interface carrying the WAN IPv4 (e.g. pppoe-WAN);
+	// WanState is "dialed", "not-dialed" or "unknown" so the console never
+	// has to guess dial state from a missing address alone.
+	WanIface string `json:"wanIface,omitempty"`
+	WanState string `json:"wanState,omitempty"`
+	// Sensors lists every temperature sensor the board actually exposes;
+	// absent hardware is reported with Available=false, never a fake value.
+	Sensors        []SensorTelemetry    `json:"sensors,omitempty"`
 	WanLatencyMs   *float64             `json:"wanLatencyMs"`       // to a public host
 	WanHopMs       *float64             `json:"wanHopMs,omitempty"` // to the carrier gateway
 	ConntrackCount *int                 `json:"conntrackCount"`
@@ -332,20 +340,43 @@ type APNodeTelemetry struct {
 	Online            bool   `json:"online"`
 }
 
+type SensorTelemetry struct {
+	ID        string   `json:"id"`
+	Label     string   `json:"label"`
+	TempC     *float64 `json:"tempC"`
+	Available bool     `json:"available"`
+}
+
+// DNSTelemetry is the real resolver chain read from dnsmasq UCI and the
+// Mihomo (OpenClash/Nikki) config, replacing hard-coded console copy.
+type DNSTelemetry struct {
+	Mode           string   `json:"mode"`
+	UpstreamCn     string   `json:"upstreamCn"`
+	UpstreamGlobal string   `json:"upstreamGlobal"`
+	Servers        []string `json:"servers,omitempty"`
+	Source         string   `json:"source,omitempty"`
+}
+
 type TelemetrySnapshot struct {
-	ActiveApps *ActiveAppsSummary `json:"activeApps,omitempty"`
-	Traffic24h *TrafficTotals     `json:"traffic24h,omitempty"`
-	WANRates   []RateSample       `json:"wanRates"`
-	WANHours   []WANHour          `json:"wanHours"`
-	APNodes    []APNodeTelemetry  `json:"apNodes,omitempty"`
-	Mode       string             `json:"mode"`
-	Compact    bool               `json:"compact,omitempty"`
-	Timestamp  int64              `json:"timestamp"`
-	System     SystemTelemetry    `json:"system"`
-	Ports      []PortTelemetry    `json:"ports"`
-	Disks      []DiskTelemetry    `json:"disks"`
-	Clients    []ClientTelemetry  `json:"clients"`
-	Docker     []DockerTelemetry  `json:"docker"`
+	DNS *DNSTelemetry `json:"dns,omitempty"`
+	// Contract rates come from site.json speedTest contract (0 = not
+	// configured, never a hard-coded plan); ContractSource names the origin.
+	ContractDownMbps float64            `json:"contractDownMbps,omitempty"`
+	ContractUpMbps   float64            `json:"contractUpMbps,omitempty"`
+	ContractSource   string             `json:"contractSource,omitempty"`
+	ActiveApps       *ActiveAppsSummary `json:"activeApps,omitempty"`
+	Traffic24h       *TrafficTotals     `json:"traffic24h,omitempty"`
+	WANRates         []RateSample       `json:"wanRates"`
+	WANHours         []WANHour          `json:"wanHours"`
+	APNodes          []APNodeTelemetry  `json:"apNodes,omitempty"`
+	Mode             string             `json:"mode"`
+	Compact          bool               `json:"compact,omitempty"`
+	Timestamp        int64              `json:"timestamp"`
+	System           SystemTelemetry    `json:"system"`
+	Ports            []PortTelemetry    `json:"ports"`
+	Disks            []DiskTelemetry    `json:"disks"`
+	Clients          []ClientTelemetry  `json:"clients"`
+	Docker           []DockerTelemetry  `json:"docker"`
 	// PrivateDomains lets the console label the site's own domains.
 	PrivateDomains []string `json:"privateDomains,omitempty"`
 	// ProxyView carries the site's display preferences for proxy groups.
