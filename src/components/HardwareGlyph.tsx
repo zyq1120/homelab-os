@@ -29,6 +29,118 @@ export function zteApGlyphKind(
   return null;
 }
 
+/**
+ * 1:1 device models: every model is drawn in millimetre coordinates and
+ * rendered at one shared px/mm scale, so the four devices keep their real
+ * relative sizes everywhere (topology, list, mobile tree).
+ * Body W×D×H (mm): E2633 259×149×48 (AX3000 巡天版 same shell, review
+ * measured), E1600 246×162×39 (seller spec), E1610 same AX1800 shell as
+ * E1600 in white (no official dimensions found, estimated), EG105G-V2
+ * 206.5×108.5×28 (Ruijie datasheet). Antenna lengths are photo-proportion
+ * estimates: E2633 ≈168, E1600/E1610 ≈135.
+ */
+export const MODEL_DIMS_MM = {
+  "zte-e2633": { w: 259, d: 149, h: 48, antenna: 168, antennas: [0.05, 0.28, 0.5, 0.72, 0.95], blade: 16 },
+  "zte-e1600": { w: 246, d: 162, h: 39, antenna: 135, antennas: [0.04, 0.18, 0.82, 0.96], blade: 13 },
+  "zte-e1610": { w: 246, d: 162, h: 39, antenna: 135, antennas: [0.04, 0.18, 0.82, 0.96], blade: 13 },
+  "ruijie-eg105g": { w: 206.5, d: 108.5, h: 28, antenna: 0, antennas: [] as number[], blade: 0 },
+} as const;
+export type ScaledModelKind = keyof typeof MODEL_DIMS_MM;
+const MODEL_PX_PER_MM = { xs: 0.11, sm: 0.15, md: 0.21, lg: 0.32 } as const;
+
+function ScaledDeviceModel({ kind, size }: { kind: ScaledModelKind; size: "xs" | "sm" | "md" | "lg" }) {
+  const m = MODEL_DIMS_MM[kind];
+  const dx = m.d * 0.45;
+  const dy = m.d * 0.26;
+  const totalW = m.w + dx;
+  const totalH = m.antenna + dy + m.h;
+  const px = MODEL_PX_PER_MM[size];
+  const dark = kind === "zte-e1600" || kind === "ruijie-eg105g";
+  const oct = kind === "zte-e1600" || kind === "zte-e1610";
+  const body = dark ? "#1d2127" : "#f7f8fa";
+  const top = dark ? "#262c34" : "#ffffff";
+  const side = dark ? "#12151a" : "#dde3ea";
+  const edge = dark ? "#3a424e" : "#aeb8c4";
+  const ink = dark ? "#d7dde6" : "#7c8798";
+  const cut = oct ? 34 : 0;
+  const topPts = [
+    `${dx + cut},${m.antenna}`,
+    `${dx + m.w - cut},${m.antenna}`,
+    `${m.w},${m.antenna + dy - (oct ? 14 : 0)}`,
+    `${m.w - cut},${m.antenna + dy}`,
+    `${cut},${m.antenna + dy}`,
+    `0,${m.antenna + dy - (oct ? 14 : 0)}`,
+  ].join(" ");
+  const frontY = m.antenna + dy;
+  return (
+    <svg
+      viewBox={`0 0 ${totalW} ${totalH}`}
+      width={Math.round(totalW * px)}
+      height={Math.round(totalH * px)}
+      className="drop-shadow-[0_4px_8px_rgba(15,23,42,0.22)]"
+      aria-label={kind}
+      data-model-mm={`${m.w}x${m.d}x${m.h}`}
+    >
+      {m.antennas.map((f) => (
+        <rect
+          key={f}
+          x={dx + f * m.w - m.blade / 2}
+          y={0}
+          width={m.blade}
+          height={m.antenna + m.h * 0.4}
+          rx={m.blade * 0.36}
+          fill={dark ? "#171a1f" : "#eef1f5"}
+          stroke={edge}
+          strokeWidth={2.4}
+        />
+      ))}
+      <polygon points={topPts} fill={top} stroke={edge} strokeWidth={2.6} />
+      <polygon
+        points={`${cut},${frontY} ${m.w - cut},${frontY} ${m.w - cut - 10},${frontY + m.h} ${cut + 10},${frontY + m.h}`}
+        fill={body}
+        stroke={edge}
+        strokeWidth={2.6}
+      />
+      <polygon
+        points={`${m.w - cut},${frontY} ${dx + m.w - cut},${m.antenna} ${dx + m.w - cut},${m.antenna + m.h} ${m.w - cut - 10},${frontY + m.h}`}
+        fill={side}
+        stroke={edge}
+        strokeWidth={2.6}
+      />
+      {kind === "zte-e2633" &&
+        Array.from({ length: 4 }, (_, r) =>
+          Array.from({ length: 9 }, (_, c) => (
+            <circle key={`${r}-${c}`} cx={dx + 60 + c * 17 + r * 6} cy={m.antenna + 12 + r * 8} r={2.2} fill="#9aa6b5" />
+          )),
+        )}
+      {oct && (
+        <path
+          d={`M${dx + 26} ${m.antenna + 10} L${dx + m.w / 2 - 14} ${frontY - 8} M${dx + m.w - 26} ${m.antenna + 10} L${dx + m.w / 2 + 14} ${frontY - 8}`}
+          stroke={dark ? "#05070a" : "#d3dae2"}
+          strokeWidth={6}
+          strokeLinecap="round"
+        />
+      )}
+      {kind === "ruijie-eg105g" &&
+        [0, 1, 2, 3, 4].map((i) => (
+          <g key={i}>
+            <rect x={78 + i * 21} y={frontY + 6} width={15} height={14} rx={1.5} fill="#05070a" stroke="#8b95a3" strokeWidth={1.6} />
+            <circle cx={85.5 + i * 21} cy={frontY + 3.4} r={1.9} fill="#22c55e" />
+          </g>
+        ))}
+      <text x={18} y={frontY + m.h - 9} fontSize={15} fill={ink} fontWeight={700}>
+        {kind === "ruijie-eg105g" ? "Ruijie" : "ZTE"}
+      </text>
+      {kind !== "ruijie-eg105g" && (
+        <text x={m.w - 62} y={frontY + m.h - 9} fontSize={14} fill={kind === "zte-e1600" ? "#c9a45c" : ink} fontWeight={700}>
+          WiFi6
+        </text>
+      )}
+      <circle cx={m.w / 2} cy={frontY + m.h - 14} r={3.4} fill="#22c55e" />
+    </svg>
+  );
+}
+
 const SCALE_MAP = {
   xs: "scale-[0.60]",
   sm: "scale-[0.76]",
@@ -50,7 +162,10 @@ export function HardwareGlyph({
   size?: "xs" | "sm" | "md" | "lg";
 }) {
   const isWideGateway = kind === "gateway";
-  const wrapClass = isWideGateway
+  const isScaledModel = kind in MODEL_DIMS_MM;
+  const wrapClass = isScaledModel
+    ? "flex items-end justify-center"
+    : isWideGateway
     ? size === "xs"
       ? "flex h-7 w-7 items-center justify-center"
       : size === "sm"
@@ -93,80 +208,10 @@ export function HardwareGlyph({
         return <R5CChassis size={{xs:27, sm:35, md:86, lg:132}[size]} ports={ports} />;
 
       case "zte-e2633":
-        // ZTE ZXHN E2633 (photo): white flat rounded slab, perforated top,
-        // six flat blade antennas, ZTE + WiFi6 print.
-        return (
-          <svg viewBox="0 0 64 64" className="h-11 w-11 drop-shadow-[0_4px_8px_rgba(15,23,42,0.22)]" aria-label="ZTE E2633">
-            {[7, 17, 27, 37, 47, 55].map((x, i) => (
-              <rect key={x} x={x} y={i % 2 ? 8 : 5} width="4.4" height="30" rx="1.6" fill="#e7eaee" stroke="#b6bec9" strokeWidth="0.8" />
-            ))}
-            <polygon points="6,42 18,34 58,34 58,47 46,55 6,55" fill="#f7f8fa" stroke="#aeb8c4" strokeWidth="1" />
-            <polygon points="6,42 46,42 46,55 6,55" fill="#eef1f5" />
-            <polygon points="46,42 58,34 58,47 46,55" fill="#dde3ea" />
-            {Array.from({ length: 5 }, (_, r) =>
-              Array.from({ length: 7 - r }, (_, c) => (
-                <circle key={`${r}-${c}`} cx={24 + c * 4.4 + r * 2} cy={38.5 + r * 2.6} r="0.75" fill="#9aa6b5" />
-              )),
-            )}
-            <text x="10" y="51" fontSize="4.6" fill="#7c8798" fontWeight="700">ZTE</text>
-            <text x="42" y="51" fontSize="4.2" fill="#7c8798">WiFi6</text>
-            <circle cx="36" cy="49.5" r="1.3" fill="#22c55e" />
-          </svg>
-        );
-
       case "zte-e1600":
-        // ZTE ZXHN E1600 (photo): black octagonal body, X groove, gold
-        // WiFi6 print, pointed black antennas.
-        return (
-          <svg viewBox="0 0 64 64" className="h-11 w-11 drop-shadow-[0_4px_8px_rgba(15,23,42,0.3)]" aria-label="ZTE E1600">
-            {[6, 16, 48, 56].map((x) => (
-              <polygon key={x} points={`${x},36 ${x + 2.2},6 ${x + 4.6},36`} fill="#171a1f" stroke="#333a44" strokeWidth="0.7" />
-            ))}
-            <polygon points="14,34 50,34 60,44 54,56 10,56 4,44" fill="#1d2127" stroke="#3a424e" strokeWidth="1" />
-            <path d="M12 38 L28 47 M52 38 L36 47 M12 53 L28 47 M52 53 L36 47" stroke="#05070a" strokeWidth="2.2" strokeLinecap="round" />
-            <path d="M12 38 L28 47 M52 38 L36 47" stroke="#454f5c" strokeWidth="0.7" />
-            <text x="25" y="53.5" fontSize="4.6" fill="#c9a45c" fontWeight="700">WiFi6</text>
-            <circle cx="32" cy="42" r="1.3" fill="#22c55e" />
-          </svg>
-        );
-
       case "zte-e1610":
-        // ZTE ZXHN E1610 (photo): white octagonal body, light X lines,
-        // four white antennas, WiFi6 print.
-        return (
-          <svg viewBox="0 0 64 64" className="h-11 w-11 drop-shadow-[0_4px_8px_rgba(15,23,42,0.22)]" aria-label="ZTE E1610">
-            {[5, 15, 45, 55].map((x) => (
-              <rect key={x} x={x} y="6" width="4" height="30" rx="1.8" fill="#f4f6f8" stroke="#b6bec9" strokeWidth="0.8" />
-            ))}
-            <polygon points="14,34 50,34 60,44 54,56 10,56 4,44" fill="#f8f9fb" stroke="#aeb8c4" strokeWidth="1" />
-            <path d="M12 38 L28 47 M52 38 L36 47 M12 53 L28 47 M52 53 L36 47" stroke="#d3dae2" strokeWidth="1.6" strokeLinecap="round" />
-            <text x="25" y="53.5" fontSize="4.6" fill="#7c8798" fontWeight="700">WiFi6</text>
-            <circle cx="32" cy="42" r="1.3" fill="#22c55e" />
-          </svg>
-        );
-
       case "ruijie-eg105g":
-        // Ruijie EG105G-V2 (photo): black flat box, side vents, front
-        // status/reset/DC and five RJ45 ports.
-        return (
-          <svg viewBox="0 0 64 64" className="h-11 w-11 drop-shadow-[0_4px_8px_rgba(15,23,42,0.3)]" aria-label="Ruijie EG105G-V2">
-            <polygon points="4,34 16,24 60,24 60,42 48,52 4,52" fill="#22262d" stroke="#3a424e" strokeWidth="1" />
-            <polygon points="4,34 48,34 48,52 4,52" fill="#171b21" />
-            <polygon points="48,34 60,24 60,42 48,52" fill="#2b313a" />
-            {[0, 1, 2, 3, 4].map((i) => (
-              <g key={i}>
-                <rect x={22 + i * 5.4} y="39" width="4.4" height="6.5" rx="0.6" fill="#05070a" stroke="#8b95a3" strokeWidth="0.7" />
-                <circle cx={24.2 + i * 5.4} cy="37.4" r="0.8" fill="#22c55e" />
-              </g>
-            ))}
-            <text x="7" y="41" fontSize="4.4" fill="#d7dde6" fontWeight="700">Ruijie</text>
-            <circle cx="10" cy="47" r="1.2" fill="#0b0e13" stroke="#8b95a3" strokeWidth="0.6" />
-            <rect x="15" y="45.4" width="3.4" height="3.4" fill="#0b0e13" stroke="#8b95a3" strokeWidth="0.6" />
-            {[0, 1, 2, 3].map((i) => (
-              <line key={i} x1={51 + i * 2} y1="38" x2={51 + i * 2} y2="45" stroke="#454f5c" strokeWidth="1" />
-            ))}
-          </svg>
-        );
+        return <ScaledDeviceModel kind={kind} size={size} />;
 
       case "ap":
       case "router-ap":
