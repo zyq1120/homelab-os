@@ -35,6 +35,28 @@ func TestParseZteStainfo(t *testing.T) {
 	}
 }
 
+const iwprivSample = `cat /proc/kmsg & sleep 1; iwpriv wlan0 show stainfo; sleep 1; kill $(pidof cat); echo stainfo-done
+<4>sta_cnt=3
+<4>c4:4f:33:8b:35:d3  8    1      0   1   1   3      -55/-39/-109/-109   HTMIX/OFDM  20M/20M  7/7           1/0    1/0       300    72/54     0         , 0, 0%
+<4>44:29:1e:c6:57:3b  9    2      0   0   1   3      -82/-77/-109/-109   OFDM/HTMIX  20M/20M  0/1           0/0    0/0       299    6/13      0         , 0, 0%
+<4>60:7e:a4:86:a3:49  10   3      0   0   1   3      -93/-83/-109/-109   HTMIX/CCK   40M/20M  0/2           0/0    1/0       298    13/5      0         , 0, 0%
+stainfo-done
+`
+
+func TestParseZteIwprivStainfo(t *testing.T) {
+	st := parseZteIwprivStainfo(iwprivSample, "中兴 Mesh 子 AP 192.168.110.4", "")
+	if len(st) != 3 {
+		t.Fatalf("want 3 stations, got %d", len(st))
+	}
+	a := st["C4:4F:33:8B:35:D3"]
+	if a.Band != "2.4g" || a.RSSI != -39 || a.LinkMbps != 72 {
+		t.Fatalf("station wrong: %+v", a)
+	}
+	if st["60:7E:A4:86:A3:49"].RSSI != -83 {
+		t.Fatalf("weak station wrong: %+v", st["60:7E:A4:86:A3:49"])
+	}
+}
+
 func TestApplyZteAttribution(t *testing.T) {
 	st := &ruijieStatus{Terminals: []ruijieTerminal{
 		{MAC: "c4:4f:33:8b:b1:de", IP: "192.168.110.2"},

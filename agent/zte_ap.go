@@ -100,6 +100,39 @@ func parseZteStainfo(out, label, ssid string) map[string]zteStation {
 	return stations
 }
 
+// E1600-class sub-APs have no wlandiagcli; `iwpriv wlan0 show stainfo`
+// prints the station table to the kernel log instead. Lines look like:
+// <4>c4:4f:33:8b:35:d3  8  1  0  1  1  3  -55/-39/-109/-109
+// HTMIX/OFDM  20M/20M  7/7  1/0  1/0  300  72/54  0  , 0, 0%
+// The RSSI group is per-antenna-chain; -109 marks an unused chain.
+// Band comes from the PHY mode (VHT/HE = 5g, HT/CCK/OFDM = 2.4g)
+// because the 5g interface mirrors the same table on this firmware.
+var zteIwprivStaRe = regexp.MustCompile(`(?m)([0-9a-fA-F:]{17})\s+\d+\s+\d+\s+\d+\s+\d+\s+\d+\s+\d+\s+(-\d+)/(-?\d+)/(-?\d+)/(-?\d+)\s+(\S+)\s+\S+\s+\S+\s+\S+\s+\S+\s+\d+\s+(\d+)/(\d+)`)
+
+func parseZteIwprivStainfo(out, label, ssid string) map[string]zteStation {
+	stations := map[string]zteStation{}
+	for _, m := range zteIwprivStaRe.FindAllStringSubmatch(out, -1) {
+		rssi := 0
+		for _, g := range m[2:6] {
+			v, _ := strconv.Atoi(g)
+			if v > -100 && (rssi == 0 || v > rssi) {
+				rssi = v // strongest valid antenna chain
+			}
+		}
+		band := "2.4g"
+		if strings.Contains(m[6], "VHT") || strings.Contains(m[6], "HE") {
+			band = "5g"
+		}
+		txMbps, _ := strconv.Atoi(m[7])
+		mac := strings.ToUpper(m[1])
+		stations[mac] = zteStation{
+			MAC: mac, RSSI: rssi, Band: band, LinkMbps: txMbps,
+			Mode: m[6], APLabel: label, SSID: ssid,
+		}
+	}
+	return stations
+}
+
 // telnetSession logs in and runs commands, returning combined output.
 func telnetSession(ctx context.Context, host, user, pass string, cmds []string) (string, error) {
 	return telnetSessionPort(ctx, host, "23", user, pass, cmds)
@@ -194,7 +227,7 @@ var zteTempCredRe = regexp.MustCompile(`temp user: (\S+), pass: (\S+)`)
 
 // refreshTempCreds re-runs the zteonu helper to open factory Telnet and
 // returns the fresh temporary credentials it prints.
-func refreshTempCreds(ctx context.Context, helper, host, passFile, iface string) (string, string, error) {
+func refreshTempCreds(ctx context.Context, helper, host, webUser, passFile, iface string) (string, string, error) {
 	passBytes, err := os.ReadFile(passFile)
 	if err != nil {
 		return "", "", err
@@ -202,8 +235,11 @@ func refreshTempCreds(ctx context.Context, helper, host, passFile, iface string)
 	if _, err := os.Stat(helper); err != nil {
 		return "", "", fmt.Errorf("zteonu helper missing: %w", err)
 	}
+	if webUser == "" {
+		webUser = "user"
+	}
 	cmd := exec.CommandContext(ctx, helper,
-		"-i", host, "--port", "80", "-u", "user",
+		"-i", host, "--port", "80", "-u", webUser,
 		"-p", strings.TrimSpace(string(passBytes)), "--iface", iface)
 	out, err := cmd.CombinedOutput()
 	m := zteTempCredRe.FindSubmatch(out)
@@ -238,7 +274,7 @@ func (a *Agent) zteStations(ctx context.Context) map[string]zteStation {
 	// Permanent factory login first; temp credentials via helper second.
 	out, err := telnetSession(ctx, host, "root", "Zte521", cmds)
 	if err != nil || !strings.Contains(out, "stainfo") {
-		user, pass, herr := refreshTempCreds(ctx, helper, host, passFile, iface)
+		user, pass, herr := refreshTempCreds(ctx, helper, host, "user", passFile, iface)
 		if herr != nil {
 			c.lastErr = herr.Error()
 			return c.cached // stale-or-nil: attribution degrades to unknown
@@ -264,6 +300,13 @@ func (a *Agent) zteStations(ctx context.Context) map[string]zteStation {
 			stations[mac] = st
 		}
 	}
+	// Direct sub-AP collection (children with a web password file)
+	// overrides the FDB attribution with measured RSSI/band/rate.
+	for mac, st := range a.zteChildStations(ctx, helper, iface, ssid) {
+		if cur, ok := stations[mac]; !ok || cur.APHost == st.APHost || cur.RSSI == 0 {
+			stations[mac] = st
+		}
+	}
 	if len(stations) == 0 && !strings.Contains(out, "stas hung") {
 		c.lastErr = "stainfo returned no stations"
 		return c.cached
@@ -272,6 +315,44 @@ func (a *Agent) zteStations(ctx context.Context) map[string]zteStation {
 	return stations
 }
 
+
+// zteChildStations collects station RSSI/band directly from Mesh
+// sub-APs that have a web password file configured. Failure of one
+// child degrades to the main AP's FDB attribution for its terminals.
+func (a *Agent) zteChildStations(ctx context.Context, helper, iface, ssid string) map[string]zteStation {
+	result := map[string]zteStation{}
+	for _, ch := range a.siteConfig().ZteAP.MeshChildren {
+		host := strings.TrimSpace(ch.Host)
+		passFile := strings.TrimSpace(ch.WebPasswordFile)
+		if host == "" || passFile == "" {
+			continue
+		}
+		if !filepath.IsAbs(passFile) {
+			passFile = filepath.Join(activeDataDir(), passFile)
+		}
+		label := "中兴 Mesh 子 AP " + host
+		// iwpriv stainfo goes to the kernel log; capture /proc/kmsg
+		// around the query. One interface is enough: the 5g interface
+		// mirrors the same table on E1600 firmware.
+		cmds := []string{"cat /proc/kmsg & sleep 1; iwpriv wlan0 show stainfo; sleep 1; kill $(pidof cat); echo stainfo-done"}
+		out, err := telnetSession(ctx, host, "root", "Zte521", cmds)
+		if err != nil || !strings.Contains(out, "stainfo-done") {
+			user, pass, herr := refreshTempCreds(ctx, helper, host, ch.WebUser, passFile, iface)
+			if herr != nil {
+				continue
+			}
+			out, err = telnetSession(ctx, host, user, pass, cmds)
+			if err != nil {
+				continue
+			}
+		}
+		for mac, st := range parseZteIwprivStainfo(out, label, ssid) {
+			st.APHost = host
+			result[mac] = st
+		}
+	}
+	return result
+}
 
 type zteMeshNode struct {
 	Role   int    `json:"meshRole"`

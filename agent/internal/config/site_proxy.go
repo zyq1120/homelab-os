@@ -42,9 +42,9 @@ type ZteAPConfig struct {
 	HelperPath   string `json:"helperPath,omitempty"`   // default <dataDir>/zteonu
 	Iface        string `json:"iface,omitempty"`        // default eth2
 	// MeshChildren are sub-APs behind the main AP (operator-confirmed).
-	// Their station tables are not collected, so terminal attribution
-	// under them stays unknown; they exist so the topology shows the
-	// real Mesh hierarchy instead of a flat list.
+	// They exist so the topology shows the real Mesh hierarchy instead
+	// of a flat list. A child with PasswordFile set is also collected
+	// directly over its own factory Telnet for station RSSI/band.
 	MeshChildren []ZteMeshChild `json:"meshChildren,omitempty"`
 }
 
@@ -55,6 +55,11 @@ type ZteMeshChild struct {
 	Model  string `json:"model,omitempty"`
 	Note   string `json:"note,omitempty"`
 	Source string `json:"source,omitempty"`
+	// WebUser/WebPasswordFile enable direct station collection from
+	// this sub-AP (factory Telnet via the zteonu helper). The web
+	// password lives in a 600-permission file, never in the repo.
+	WebUser         string `json:"webUser,omitempty"`
+	WebPasswordFile string `json:"webPasswordFile,omitempty"`
 }
 
 // ProxyViewConfig describes how the console presents this site's proxy groups.
