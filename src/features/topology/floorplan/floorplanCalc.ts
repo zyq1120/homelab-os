@@ -22,8 +22,20 @@ export interface RoomDef {
   excludeFromCoverage?: boolean;
 }
 
-export interface FloorplanLayoutConfig {
-  version: 1;
+export interface FloorplanMarker {
+  id: string;
+  label: string;
+  sub?: string;
+  x: number;
+  y: number;
+  kind: "ap" | "gateway" | "device";
+  /** Serving-AP host/IP this marker anchors to, for RSSI room probing. */
+  host?: string;
+}
+
+export interface FloorplanFloor {
+  id: string;
+  name: string;
   widthMm: number;
   heightMm: number;
   outline: Array<[number, number]>;
@@ -31,6 +43,12 @@ export interface FloorplanLayoutConfig {
   walls: WallSeg[];
   defaultApPins?: ApCoordsMap;
   gatewayPin?: ApPinCoord;
+  markers?: FloorplanMarker[];
+}
+
+export interface FloorplanLayoutConfig extends FloorplanFloor {
+  version: 1;
+  floors?: FloorplanFloor[];
 }
 
 export interface FloorplanStageMetrics {
@@ -76,6 +94,24 @@ export function parsePinsRecord(raw: unknown): ApCoordsMap {
     if (key.trim() && coord) out[key] = coord;
   }
   return out;
+}
+
+function parseMarkers(raw: unknown): FloorplanMarker[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: FloorplanMarker[] = [];
+  for (const item of raw) {
+    if (!isPlainObject(item)) continue;
+    if (typeof item.id !== "string" || typeof item.label !== "string") continue;
+    if (typeof item.x !== "number" || typeof item.y !== "number") continue;
+    out.push({
+      id: item.id, label: item.label,
+      sub: typeof item.sub === "string" ? item.sub : undefined,
+      x: item.x, y: item.y,
+      kind: item.kind === "gateway" || item.kind === "device" ? item.kind : "ap",
+      host: typeof item.host === "string" && item.host ? item.host : undefined,
+    });
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 export function parseFloorplanLayout(raw: unknown): FloorplanLayoutConfig | null {
@@ -144,9 +180,22 @@ export function parseFloorplanLayout(raw: unknown): FloorplanLayoutConfig | null
 
   const parsedDefaultPins = parsePinsRecord(raw.defaultApPins);
   const gatewayPin = parsePinCoord(raw.gatewayPin) || undefined;
+  const markers = parseMarkers(raw.markers);
+  let floors: FloorplanFloor[] | undefined;
+  if (Array.isArray(raw.floors) && raw.floors.length > 0) {
+    floors = [];
+    for (const item of raw.floors) {
+      if (!isPlainObject(item) || typeof item.id !== "string" || typeof item.name !== "string") return null;
+      const sub = parseFloorplanLayout({ ...item, version: 1, floors: undefined });
+      if (!sub) return null;
+      floors.push({ ...sub, id: item.id, name: item.name });
+    }
+  }
 
   return {
     version: 1,
+    id: typeof raw.id === "string" && raw.id ? raw.id : "main",
+    name: typeof raw.name === "string" && raw.name ? raw.name : "",
     widthMm,
     heightMm,
     outline,
@@ -154,6 +203,8 @@ export function parseFloorplanLayout(raw: unknown): FloorplanLayoutConfig | null
     walls,
     defaultApPins: Object.keys(parsedDefaultPins).length > 0 ? parsedDefaultPins : undefined,
     gatewayPin,
+    markers,
+    floors,
   };
 }
 
@@ -282,7 +333,8 @@ export function resolveApPinsForLayout(
       localPins[ap.id] ||
       remotePins?.[ap.id] ||
       (legacyKey ? localPins[legacyKey] : undefined) ||
-      (legacyKey ? remotePins?.[legacyKey] : undefined);
+      (legacyKey ? remotePins?.[legacyKey] : undefined) ||
+      layout.defaultApPins?.[ap.id];
     if (picked) {
       out[ap.id] = clampPinToLayout(picked, layout);
     }
@@ -339,7 +391,7 @@ export function rssiToRgba(rssi: number): [number, number, number, number] {
     [-66, [250, 204, 21, 136]],
     [-73, [249, 115, 22, 144]],
     [-80, [239, 68, 68, 148]],
-    [-88, [99, 102, 241, 132]],
+    [-88, [100, 116, 139, 132]],
   ];
   if (rssi >= stops[0][0]) return stops[0][1];
   for (let i = 0; i < stops.length - 1; i++) {
@@ -417,4 +469,134 @@ export function buildSurveyClientOptions(clients: ClientDevice[]) {
       label: `${c.alias || c.name} (${c.band === "5g" ? "5G" : "2.4G"}${typeof c.signalDbm === "number" && c.signalDbm < 0 ? ` ${c.signalDbm} dBm` : ""})`,
     })),
   ];
+}
+
+
+// ---- RSSI room probing -------------------------------------------------
+// A terminal is only ever observed through its serving AP: one RSSI value
+// on one band. That cannot triangulate a point. What it can do, given the
+// confirmed floor plan and AP anchor positions, is rank rooms by how well
+// the measured RSSI matches the path-loss model (distance + wall crossings
+// + floor-slab loss) to each room's probe point. Results are estimates and
+// carry an explicit confidence; strong RSSI on the AP's own floor is the
+// only high-confidence case.
+
+export interface ApAnchor {
+  host: string;
+  label: string;
+  floorId: string;
+  floorIndex: number;
+  x: number;
+  y: number;
+}
+
+export interface RssiObservation {
+  apHost: string;
+  rssiDbm: number;
+  band: "5g" | "2.4g";
+}
+
+export interface RoomProbeCandidate {
+  floorId: string;
+  floorName: string;
+  roomId: string;
+  roomName: string;
+  predictedDbm: number;
+  errorDb: number;
+}
+
+export interface RoomProbeResult {
+  anchor: ApAnchor;
+  best: RoomProbeCandidate;
+  runnerUp?: RoomProbeCandidate;
+  confidence: "high" | "medium" | "low";
+  /** Estimated straight-line range from the serving AP, metres. */
+  rangeM: number;
+}
+
+export function collectApAnchors(floors: FloorplanFloor[]): ApAnchor[] {
+  const out: ApAnchor[] = [];
+  floors.forEach((floor, floorIndex) => {
+    for (const m of floor.markers ?? []) {
+      if (m.kind === "ap" && m.host) {
+        out.push({ host: m.host, label: m.label, floorId: floor.id, floorIndex, x: m.x, y: m.y });
+      }
+    }
+  });
+  return out;
+}
+
+function segCross(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): boolean {
+  const ccw = (p1x: number, p1y: number, p2x: number, p2y: number, p3x: number, p3y: number) =>
+    (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x);
+  return ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy) &&
+    ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy);
+}
+
+const FLOOR_HEIGHT_MM = 3000;
+
+export function predictRssiDbm(
+  anchor: ApAnchor,
+  floor: FloorplanFloor,
+  floorIndex: number,
+  px: number,
+  py: number,
+  band: "5g" | "2.4g",
+): number {
+  const dz = Math.abs(floorIndex - anchor.floorIndex) * FLOOR_HEIGHT_MM;
+  const distM = Math.max(0.45, Math.hypot(px - anchor.x, py - anchor.y, dz) / 1000);
+  const ref = band === "5g" ? -35 : -30;
+  const exp = band === "5g" ? 2.35 : 2.05;
+  let loss = 10 * exp * Math.log10(distM);
+  // Reinforced-concrete slab between floors dominates cross-floor paths.
+  loss += Math.abs(floorIndex - anchor.floorIndex) * (band === "5g" ? 18 : 14);
+  {
+    // Cross-floor paths still cross partitions in plan projection; count
+    // them at half weight on top of the slab loss.
+    const wallScale = floorIndex === anchor.floorIndex ? 1 : 0.5;
+    for (const w of floor.walls) {
+      if (!segCross(anchor.x, anchor.y, px, py, w.x1, w.y1, w.x2, w.y2)) continue;
+      loss += wallScale * (w.kind === "load-bearing" ? (band === "5g" ? 14 : 6)
+        : w.kind === "exterior" ? (band === "5g" ? 10 : 4.5)
+        : w.kind === "partition" ? (band === "5g" ? 6 : 2.5)
+        : (band === "5g" ? 2.5 : 1));
+    }
+  }
+  return ref - loss;
+}
+
+export function probeRoomByRssi(
+  floors: FloorplanFloor[],
+  anchors: ApAnchor[],
+  obs: RssiObservation,
+): RoomProbeResult | null {
+  const anchor = anchors.find((a) => a.host === obs.apHost);
+  if (!anchor || !Number.isFinite(obs.rssiDbm) || obs.rssiDbm >= 0) return null;
+  const candidates: RoomProbeCandidate[] = [];
+  floors.forEach((floor, floorIndex) => {
+    for (const room of floor.rooms) {
+      const predicted = predictRssiDbm(anchor, floor, floorIndex, room.probePos[0], room.probePos[1], obs.band);
+      candidates.push({
+        floorId: floor.id, floorName: floor.name, roomId: room.id, roomName: room.name,
+        predictedDbm: Math.round(predicted),
+        errorDb: Math.abs(predicted - obs.rssiDbm) + Math.abs(floorIndex - anchor.floorIndex) * 10,
+      });
+    }
+  });
+  candidates.sort((a, b) => a.errorDb - b.errorDb);
+  const best = candidates[0];
+  if (!best) return null;
+  const runnerUp = candidates[1];
+  const margin = runnerUp ? runnerUp.errorDb - best.errorDb : 99;
+  const sameFloor = best.floorId === anchor.floorId;
+  const confidence: RoomProbeResult["confidence"] =
+    sameFloor && obs.rssiDbm >= -55 && margin >= 4 && best.errorDb <= 12 ? "high"
+    : obs.rssiDbm >= -75 && margin >= 3 && best.errorDb <= 12 ? "medium"
+    : "low";
+  // Uplink RSSI from low-power IoT radios: empirical 1 m reference,
+  // weaker than the downlink heat model, capped at house scale.
+  const ref = obs.band === "5g" ? -40 : -42;
+  const exp = obs.band === "5g" ? 2.8 : 2.6;
+  const rangeM = Math.pow(10, (ref - obs.rssiDbm) / (10 * exp));
+  return { anchor, best, runnerUp, confidence, rangeM: Math.round(Math.min(30, rangeM) * 10) / 10 };
 }

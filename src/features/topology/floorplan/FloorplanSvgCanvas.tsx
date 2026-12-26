@@ -237,6 +237,7 @@ export function FloorplanSvgCanvas({
   activeSurveys,
   capturingAt,
   savedNotice,
+  locatedDots = [],
   footer,
   onPinsChange,
   onPinsCommit,
@@ -260,6 +261,7 @@ export function FloorplanSvgCanvas({
   activeSurveys: FloorplanSurveyRecord[];
   capturingAt: { x: number; y: number } | null;
   savedNotice: string | null;
+  locatedDots?: Array<{ id: string; label: string; x: number; y: number; confidence: string }>;
   footer?: React.ReactNode;
   onPinsChange: (next: ApCoordsMap) => void;
   onPinsCommit: (next: ApCoordsMap) => void;
@@ -409,12 +411,34 @@ export function FloorplanSvgCanvas({
             if (!draggingApId) setProbe(null);
           }}
           style={{ aspectRatio: `${metrics.vbW} / ${metrics.vbH}` }}
-          className={`relative w-full max-w-[530px] select-none touch-pan-y ${viewMode === "survey" || placingApId ? "cursor-crosshair" : ""}`}
+          className={`relative w-full max-w-[920px] select-none touch-pan-y ${viewMode === "survey" || placingApId ? "cursor-crosshair" : ""}`}
         >
           <FloorplanRoomsLayer layout={layout} metrics={metrics} presenceByRoom={presenceByRoom} />
           <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />
           <FloorplanWallsLayer layout={layout} metrics={metrics} presenceByRoom={presenceByRoom} compact={compact} />
+          {layout.markers?.map((m) => {
+            const cx = (mmX(m.x, metrics) / metrics.vbW) * 100;
+            const cy = (mmY(m.y, metrics) / metrics.vbH) * 100;
+            const color = m.kind === "gateway" ? "var(--u5-ok)" : "var(--u5-blue)";
+            return (
+              <div key={m.id} className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2 text-center" style={{ left: `${cx}%`, top: `${cy}%` }}>
+                <div className="mx-auto h-3 w-3 rounded-full border-2 border-white shadow" style={{ background: color }} />
+                <div className="mt-0.5 whitespace-nowrap text-[length:var(--u5-fs-xs)] font-bold" style={{ color }}>{m.label}</div>
+                {m.sub && <div className="whitespace-nowrap text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-2)]">{m.sub}</div>}
+              </div>
+            );
+          })}
 
+          {locatedDots.map((d) => {
+            const cx = (mmX(d.x, metrics) / metrics.vbW) * 100;
+            const cy = (mmY(d.y, metrics) / metrics.vbH) * 100;
+            const color = d.confidence === "high" ? "var(--u5-ok)" : d.confidence === "medium" ? "var(--u5-warn)" : "var(--u5-ink-3)";
+            return (
+              <div key={d.id} title={`${d.label} (${d.confidence})`} className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2" style={{ left: `${cx}%`, top: `${cy}%` }}>
+                <div className="h-2.5 w-2.5 rounded-full border-2 border-white shadow" style={{ background: color }} />
+              </div>
+            );
+          })}
           {viewMode === "survey" &&
             activeSurveys.map((sv) => {
               const bandKey = sv.band === "2.4g" ? "2.4g" : "5g";

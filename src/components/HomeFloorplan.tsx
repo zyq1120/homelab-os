@@ -30,6 +30,7 @@ import {
   buildSurveyClientOptions,
   buildWirePinsPayload,
   clearStoredLayout,
+  collectApAnchors,
   computeRoomCoverage,
   computeStageMetrics,
   getPrimaryApNode,
@@ -37,6 +38,7 @@ import {
   loadStoredLayout,
   loadSurveyClientMac,
   parseFloorplanLayoutFile,
+  probeRoomByRssi,
   resolveApPinsForLayout,
   type FloorplanLayoutConfig,
   type FloorplanViewMode,
@@ -50,6 +52,7 @@ import {
   FloorplanWeakClientsList,
 } from "../features/topology/floorplan/FloorplanLegend";
 import { FloorplanSvgCanvas } from "../features/topology/floorplan/FloorplanSvgCanvas";
+import { mergeRuijieClients, useRuijieStatus, withZteApNode } from "../features/clients/ruijie";
 
 function FloorplanEmptyState({
   loading,
@@ -141,6 +144,9 @@ export function HomeFloorplan({
   closeSettings?: () => void;
 }) {
   const live = useContext(LiveRefresh);
+  const ruijie = useRuijieStatus();
+  const allClients = useMemo(() => mergeRuijieClients(snap.clients, ruijie.clients), [snap.clients, ruijie.clients]);
+  const allApNodes = useMemo(() => withZteApNode(snap.apNodes, ruijie.terminals, ruijie.meshAps), [snap.apNodes, ruijie.terminals, ruijie.meshAps]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [layoutState, setLayoutState] = useState<{
@@ -174,6 +180,7 @@ export function HomeFloorplan({
     isDefault: null,
   });
   const [placingApId, setPlacingApId] = useState<string | null>(null);
+  const [floorId, setFloorId] = useState<string | null>(null);
   const [surveyUi, setSurveyUi] = useState<{
     clientMac: string;
     needManualClient: boolean;
@@ -244,17 +251,36 @@ export function HomeFloorplan({
     );
   }, [live]);
 
-  const layout = layoutState.custom ?? (pinConfig.isDefault === false ? layoutState.server : null);
+  const baseLayout = layoutState.custom ?? ((pinConfig.isDefault === false || layoutState.server?.floors?.length) ? layoutState.server : null);
+  const layout = useMemo(() => {
+    if (!baseLayout) return null;
+    const floors = baseLayout.floors;
+    if (!floors?.length) return baseLayout;
+    const picked = floors.find((f) => f.id === floorId) ?? floors[Math.min(1, floors.length - 1)];
+    return { ...baseLayout, ...picked, floors };
+  }, [baseLayout, floorId]);
   const serverDefaultOnly = !layoutState.custom && Boolean(layoutState.server) && pinConfig.loaded && pinConfig.isDefault !== false;
   const metrics = useMemo(() => (layout ? computeStageMetrics(layout) : null), [layout]);
-  const primaryApId = getPrimaryApNode(snap.apNodes)?.id;
-  const resolvedPins = useMemo(
-    () => (layout ? resolveApPinsForLayout(snap.apNodes, layout, pinState.local, pinState.remote) : {}),
-    [snap.apNodes, layout, pinState.local, pinState.remote],
-  );
+  const primaryApId = getPrimaryApNode(allApNodes)?.id;
+  const anchors = useMemo(() => (baseLayout?.floors ? collectApAnchors(baseLayout.floors) : []), [baseLayout]);
+  const floorIndex = baseLayout?.floors && layout ? Math.max(0, baseLayout.floors.findIndex((f) => f.id === layout.id)) : 0;
+  const resolvedPins = useMemo(() => {
+    if (!layout) return {};
+    if (anchors.length > 0) {
+      // Confirmed AP anchors: only this floor's AP pin is drawn here;
+      // other floors' APs still feed the heat field with slab loss.
+      const out: ApCoordsMap = {};
+      for (const a of anchors) if (a.floorId === layout.id) out[a.host === ruijie.meshAps[0]?.parentHost ? "zte-e2633-ap" : `zte-mesh-${a.host.replaceAll(".", "-")}`] = { x: a.x, y: a.y };
+      return out;
+    }
+    return resolveApPinsForLayout(allApNodes, layout, pinState.local, pinState.remote);
+  }, [allApNodes, layout, pinState.local, pinState.remote, anchors, ruijie.meshAps]);
   const apPinsKey = useMemo(() => {
     if (!layout) return "";
-    return snap.apNodes
+    if (anchors.length > 0) {
+      return anchors.map((a) => `${a.host}\t${a.x}\t${a.y}\t${(a.floorIndex === 1 ? 2 : 0) - 15 * Math.abs(a.floorIndex - floorIndex)}`).join("\n");
+    }
+    return allApNodes
       .flatMap((ap) => {
         const coord = resolvedPins[ap.id];
         if (!coord) return [];
@@ -263,7 +289,7 @@ export function HomeFloorplan({
       })
       .sort()
       .join("\n");
-  }, [layout, snap.apNodes, resolvedPins, primaryApId]);
+  }, [layout, allApNodes, resolvedPins, primaryApId, anchors, floorIndex]);
   const apPinList = useMemo<ApNodePin[]>(() => {
     if (!apPinsKey) return [];
     return apPinsKey.split("\n").map((row) => {
@@ -291,13 +317,33 @@ export function HomeFloorplan({
     () => (layout && field5g && field24g ? computeRoomCoverage(layout.rooms, field5g, field24g) : []),
     [layout, field5g, field24g],
   );
-  const surveyClientOptions = useMemo(() => buildSurveyClientOptions(snap.clients), [snap.clients]);
+  const surveyClientOptions = useMemo(() => buildSurveyClientOptions(allClients), [allClients]);
+  const probeResults = useMemo(() => {
+    if (!baseLayout?.floors || anchors.length === 0) return [];
+    return ruijie.terminals
+      .filter((t) => t.apHost && t.rssi && Number(t.rssi) < 0 && (t.band === "5g" || t.band === "2.4g"))
+      .map((t) => ({ terminal: t, result: probeRoomByRssi(baseLayout.floors!, anchors, { apHost: t.apHost!, rssiDbm: Number(t.rssi), band: t.band as "5g" | "2.4g" }) }))
+      .filter((r) => r.result)
+      .sort((a, b) => Number(b.terminal.rssi) - Number(a.terminal.rssi));
+  }, [baseLayout, anchors, ruijie.terminals]);
+  const locatedDots = useMemo(() => {
+    if (!layout) return [];
+    const perRoom = new Map<string, number>();
+    return probeResults.flatMap(({ terminal, result }) => {
+      if (!result || result.best.floorId !== layout.id) return [];
+      const room = layout.rooms.find((r) => r.id === result.best.roomId);
+      if (!room) return [];
+      const n = perRoom.get(room.id) ?? 0;
+      perRoom.set(room.id, n + 1);
+      return [{ id: terminal.mac || terminal.ip, label: terminal.label || terminal.name, x: room.probePos[0] + (n % 4 - 1.5) * 420, y: room.probePos[1] + 520 + Math.floor(n / 4) * 420, confidence: result.confidence }];
+    });
+  }, [layout, probeResults]);
   const weakClients = useMemo(
     () =>
-      snap.clients
+      allClients
         .filter((c): c is typeof c & { signalDbm: number } => c.online && isWeakWifiRssi(c.signalDbm))
         .sort((a, b) => a.signalDbm - b.signalDbm),
-    [snap.clients],
+    [allClients],
   );
 
   const showNotice = (msg: string) => {
@@ -371,14 +417,14 @@ export function HomeFloorplan({
   }
 
   const isMoved = Object.keys(resolvedPins).length > 0;
-  const unplacedAps = snap.apNodes.filter((ap) => !resolvedPins[ap.id]);
+  const unplacedAps = anchors.length > 0 ? [] : allApNodes.filter((ap) => !resolvedPins[ap.id]);
   // 2.4G is only shown with real evidence (a reported 2.4G channel, a
   // measured 2.4G TX power, or a client actually on 2.4G). The R5C radio
   // itself is 5GHz-only, so there is no assumed 2.4G heat map.
   const has24g =
     rf.txPower24g !== null ||
-    snap.apNodes.some((ap) => ap.channel24g.trim().length > 0) ||
-    snap.clients.some((c) => c.online && c.band === "2.4g");
+    allApNodes.some((ap) => ap.channel24g.trim().length > 0) ||
+    allClients.some((c) => c.online && c.band === "2.4g");
   const heatBand: HeatBand = ui.heatBand === "2.4g" && !has24g ? "5g" : ui.heatBand;
   const activeSurveys = rf.surveys.filter((s) => !s.stale);
   const activeCalSummary = heatBand === "2.4g" ? field24g.summary : field5g.summary;
@@ -440,10 +486,20 @@ export function HomeFloorplan({
           {layoutState.error && (
             <div className="ui-panel px-4 py-2 text-[length:var(--u5-fs-xs)] font-medium text-[var(--u5-bad)]">{layoutState.error}</div>
           )}
+          {layout.floors && layout.floors.length > 1 && (
+            <div className="flex items-center gap-2" role="tablist" aria-label={tr("楼层")}>
+              {layout.floors.map((f) => (
+                <button key={f.id} type="button" role="tab" aria-selected={layout.id === f.id}
+                  onClick={() => setFloorId(f.id)}
+                  className={`u5-btn ${layout.id === f.id ? "u5-btn-primary" : "u5-btn-secondary"}`}>{f.name}</button>
+              ))}
+              <span className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{tr("按手绘图绘制，比例示意")}</span>
+            </div>
+          )}
           <UnplacedApNotice aps={unplacedAps} placingApId={placingApId} onToggle={setPlacingApId} />
           <div className="grid gap-4 lg:grid-cols-12">
             <FloorplanSvgCanvas
-              layout={layout} metrics={metrics} ports={snap.ports} apNodes={snap.apNodes} primaryApId={primaryApId}
+              layout={layout} metrics={metrics} ports={snap.ports} apNodes={allApNodes} primaryApId={primaryApId} locatedDots={locatedDots}
               pins={resolvedPins} heatBand={heatBand} has24g={has24g} viewMode={ui.viewMode} field5g={field5g} field24g={field24g}
               placingApId={placingApId}
               onPlacePoint={(pt) => {
@@ -459,7 +515,35 @@ export function HomeFloorplan({
               onCapturePoint={(pt) => void handleCapturePoint(pt)} onRemoveSurvey={(id, e) => void handleRemoveSurvey(id, e)}
             />
             <div className="space-y-4 lg:col-span-5">
-              <FloorplanCoverageMatrix roomCoverage={roomCoverage} calMode={activeCalSummary.mode} calBadgeText={calBadgeText} apNodes={snap.apNodes} has24g={has24g} />
+              <FloorplanCoverageMatrix roomCoverage={roomCoverage} calMode={activeCalSummary.mode} calBadgeText={calBadgeText} apNodes={allApNodes} has24g={has24g} />
+              {probeResults.length > 0 && (
+                <section className="ui-panel overflow-hidden">
+                  <div className="flex items-center justify-between gap-2 px-4 py-3 ui-hairline-b">
+                    <h3 className="text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">{tr("终端房间探测")}</h3>
+                    <span className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{tr("按服务 AP + RSSI 推测")}</span>
+                  </div>
+                  <div className="max-h-[420px] overflow-y-auto px-4 py-2">
+                    {probeResults.map(({ terminal, result }) => result && (
+                      <button key={terminal.mac || terminal.ip} type="button" onClick={() => setFloorId(result.best.floorId)}
+                        className="flex w-full items-center justify-between gap-3 py-1.5 text-left text-[length:var(--u5-fs-sm)]">
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium text-[var(--u5-ink)]">{terminal.label || terminal.name}</span>
+                          <span className="block text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+                            {result.anchor.label} · {terminal.band === "5g" ? "5G" : "2.4G"} {terminal.rssi} dBm · {tr("约 {0} m", result.rangeM)}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className="block font-semibold text-[var(--u5-ink)]">{result.best.floorName} · {result.best.roomName}</span>
+                          <span className="block text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+                            {result.confidence === "high" ? tr("置信高") : result.confidence === "medium" ? tr("置信中") : tr("置信低")}
+                            {result.runnerUp ? ` · ${tr("次选")} ${result.runnerUp.floorName}${result.runnerUp.roomName}` : ""}
+                          </span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
               <FloorplanPresencePanel sensors={presence.sensors} nowSec={presence.nowSec} />
               <section className="ui-panel overflow-hidden">
                 <div className="flex items-center justify-between gap-2 px-4 py-3 ui-hairline-b">
