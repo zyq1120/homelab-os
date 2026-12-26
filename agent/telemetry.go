@@ -45,16 +45,29 @@ func acceptsGzip(r *http.Request) bool {
 }
 
 func (a *Agent) ensureTelemetryCached() *cachedTelemetryPayload {
-	if cached := a.cache.cachedTelem.Load(); cached != nil && cached.history != nil && time.Since(time.UnixMilli(cached.history.Timestamp)) <= 3*time.Second {
+	cached := a.cache.cachedTelem.Load()
+	if cached != nil && cached.history != nil && time.Since(time.UnixMilli(cached.history.Timestamp)) <= 3*time.Second {
 		return cached
 	}
-	a.cache.publishMu.Lock()
-	defer a.cache.publishMu.Unlock()
-	if cached := a.cache.cachedTelem.Load(); cached != nil && cached.history != nil && time.Since(time.UnixMilli(cached.history.Timestamp)) <= 3*time.Second {
+	// Never let a request wait on publishMu: a sampler wedged in the
+	// kernel (e.g. USB descriptor read after a driver oops) would hold
+	// the lock forever and every telemetry poll would hang until the
+	// UI declares the gateway offline. Serve the stale snapshot and
+	// refresh in the background; with no snapshot yet, publish inline
+	// only if the lock is free, else report unavailable for retry.
+	if !a.cache.publishMu.TryLock() {
 		return cached
 	}
-	a.publishTelemetryLocked()
-	return a.cache.cachedTelem.Load()
+	if cached == nil {
+		defer a.cache.publishMu.Unlock()
+		a.publishTelemetryLocked()
+		return a.cache.cachedTelem.Load()
+	}
+	go func() {
+		defer a.cache.publishMu.Unlock()
+		a.publishTelemetryLocked()
+	}()
+	return cached
 }
 
 func (a *Agent) publishTelemetryOnce() {

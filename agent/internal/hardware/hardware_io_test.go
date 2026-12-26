@@ -108,3 +108,47 @@ func BenchmarkActiveHardware(b *testing.B) {
 		fc.Read()
 	}
 }
+
+func TestHardwareIOWedgedUSB(t *testing.T) {
+	root := t.TempDir()
+	write := func(path, value string) {
+		t.Helper()
+		path = filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(value), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("bus/usb/devices/usb5/product", "xHCI Host Controller")
+	for k, v := range map[string]string{
+		"speed": "480", "idVendor": "13d3", "idProduct": "3563", "devnum": "2",
+	} {
+		write("bus/usb/devices/5-1/"+k, v)
+	}
+	orig := describeUSBFn
+	describeUSBFn = func(path string, bus int, devPath string) model.USBDevice {
+		select {} // wedged descriptor read, like manufacturer_show after btmtk oops
+	}
+	defer func() { describeUSBFn = orig }()
+	var c IOCollector
+	c.root = root
+	start := time.Now()
+	h := c.Sample(ioTestSite, start)
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("wedged USB stalled sample for %v", elapsed)
+	}
+	if len(h.USBDevices) != 1 || h.USBDevices[0].Name != "MediaTek MT7921 蓝牙" || h.USBDevices[0].SpeedMbps != 480 {
+		t.Fatal(h.USBDevices)
+	}
+	// Second sample must not re-probe the wedged device.
+	start = time.Now()
+	h = c.Sample(ioTestSite, start.Add(time.Second))
+	if elapsed := time.Since(start); elapsed > 300*time.Millisecond {
+		t.Fatalf("wedged USB re-probed, sample took %v", elapsed)
+	}
+	if len(h.USBDevices) != 1 {
+		t.Fatal(h.USBDevices)
+	}
+}

@@ -26,6 +26,12 @@ type IOCollector struct {
 	disks   map[string]diskSample
 	devices map[string]model.USBDevice
 	slots   map[string]string
+	// wedged holds device keys whose string descriptors blocked in the
+	// kernel (e.g. a Bluetooth function after a btmtk oops: reading
+	// sysfs "manufacturer" never returns). They are described from
+	// cached descriptor fields only, never re-probed, so one wedged
+	// USB function cannot stall telemetry publishing.
+	wedged map[string]bool
 }
 
 func (c *IOCollector) diskRates(name, key string, now time.Time, next map[string]diskSample) (*float64, *float64) {
@@ -58,6 +64,48 @@ func virtualBus(parent string) bool {
 	driver, _ := os.Readlink(parent + "/driver")
 	path, _ := os.Readlink(parent)
 	return strings.Contains(product, "virtual") || strings.Contains(product, "vhci") || strings.Contains(driver, "vhci_hcd") || strings.Contains(path, "vhci_hcd")
+}
+
+// describeUSBFn is swapped in tests to simulate a wedged descriptor read.
+var describeUSBFn = describeUSB
+
+// describeUSBTimeout bounds descriptor reads: manufacturer/product are
+// USB string descriptors, and on a wedged device the sysfs read blocks
+// in the kernel indefinitely. The caller quarantines the device on
+// timeout; the blocked goroutine is leaked once per wedged device.
+func describeUSBTimeout(path string, bus int, devPath string) (model.USBDevice, bool) {
+	done := make(chan model.USBDevice, 1)
+	go func() { done <- describeUSBFn(path, bus, devPath) }()
+	select {
+	case d := <-done:
+		return d, true
+	case <-time.After(700 * time.Millisecond):
+		return model.USBDevice{}, false
+	}
+}
+
+// degradedUSB describes a wedged device from cached descriptor fields
+// only (idVendor/idProduct/speed need no USB control transfer).
+func degradedUSB(path string, bus int, devPath string) model.USBDevice {
+	get := func(field string) string { return ReadAttr(path + "/" + field) }
+	d := model.USBDevice{
+		Bus:         bus,
+		DevPath:     devPath,
+		VendorID:    get("idVendor"),
+		ProductID:   get("idProduct"),
+		DeviceClass: "other",
+	}
+	d.SpeedMbps, _ = strconv.ParseFloat(get("speed"), 64)
+	switch d.VendorID + ":" + d.ProductID {
+	case "13d3:3563":
+		d.Name = "MediaTek MT7921 蓝牙"
+	case "0bda:8156":
+		d.Name = "Realtek USB 2.5G 网卡"
+		d.DeviceClass = "network"
+	default:
+		d.Name = "USB 设备 " + d.VendorID + ":" + d.ProductID
+	}
+	return d
 }
 
 func describeUSB(path string, bus int, devPath string) model.USBDevice {
@@ -136,11 +184,24 @@ func (c *IOCollector) usb(out *model.HardwareIOTelemetry, now time.Time, next ma
 		path := base + name
 		key := name + ":" + ReadAttr(path+"/devnum")
 		d, known := c.devices[key]
-		if !known || d.SpeedMbps <= 0 || d.DeviceClass == "other" || d.DeviceClass == "storage" && d.BlockDevice == "" {
+		if c.wedged[key] {
+			if !known {
+				d = degradedUSB(path, bus, p)
+			}
+		} else if !known || d.SpeedMbps <= 0 || d.DeviceClass == "other" || d.DeviceClass == "storage" && d.BlockDevice == "" {
 			if virtualBus(base + "usb" + b) {
 				continue
 			}
-			d = describeUSB(path, bus, p)
+			described, ok := describeUSBTimeout(path, bus, p)
+			if !ok {
+				if c.wedged == nil {
+					c.wedged = make(map[string]bool)
+				}
+				c.wedged[key] = true
+				d = degradedUSB(path, bus, p)
+			} else {
+				d = described
+			}
 		}
 		if d.VendorID == "" && d.ProductID == "" && d.SpeedMbps == 0 {
 			continue
