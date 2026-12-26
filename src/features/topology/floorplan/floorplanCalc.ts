@@ -494,6 +494,19 @@ export interface RssiObservation {
   apHost: string;
   rssiDbm: number;
   band: "5g" | "2.4g";
+  /** Second real measurement point (R5C monitor listening), when probed. */
+  r5cRssiDbm?: number;
+  r5cBand?: "5g" | "2.4g";
+}
+
+export function collectGatewayAnchor(floors: FloorplanFloor[]): ApAnchor | null {
+  for (let floorIndex = 0; floorIndex < floors.length; floorIndex++) {
+    const floor = floors[floorIndex];
+    for (const m of floor.markers ?? []) {
+      if (m.kind === "gateway") return { host: "r5c", label: m.label, floorId: floor.id, floorIndex, x: m.x, y: m.y };
+    }
+  }
+  return null;
 }
 
 export interface RoomProbeCandidate {
@@ -572,14 +585,20 @@ export function probeRoomByRssi(
 ): RoomProbeResult | null {
   const anchor = anchors.find((a) => a.host === obs.apHost);
   if (!anchor || !Number.isFinite(obs.rssiDbm) || obs.rssiDbm >= 0) return null;
+  const r5c = obs.r5cRssiDbm != null && obs.r5cRssiDbm < 0 ? collectGatewayAnchor(floors) : null;
   const candidates: RoomProbeCandidate[] = [];
   floors.forEach((floor, floorIndex) => {
     for (const room of floor.rooms) {
       const predicted = predictRssiDbm(anchor, floor, floorIndex, room.probePos[0], room.probePos[1], obs.band);
+      let errorDb = Math.abs(predicted - obs.rssiDbm) + Math.abs(floorIndex - anchor.floorIndex) * 10;
+      if (r5c) {
+        const p2 = predictRssiDbm(r5c, floor, floorIndex, room.probePos[0], room.probePos[1], obs.r5cBand ?? obs.band);
+        errorDb += Math.abs(p2 - obs.r5cRssiDbm!);
+      }
       candidates.push({
         floorId: floor.id, floorName: floor.name, roomId: room.id, roomName: room.name,
         predictedDbm: Math.round(predicted),
-        errorDb: Math.abs(predicted - obs.rssiDbm) + Math.abs(floorIndex - anchor.floorIndex) * 10,
+        errorDb,
       });
     }
   });

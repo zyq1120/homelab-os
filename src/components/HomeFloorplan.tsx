@@ -52,6 +52,7 @@ import {
   FloorplanWeakClientsList,
 } from "../features/topology/floorplan/FloorplanLegend";
 import { FloorplanSvgCanvas } from "../features/topology/floorplan/FloorplanSvgCanvas";
+import { Floorplan3D, type Floorplan3DDot } from "../features/topology/floorplan/Floorplan3D";
 import { mergeRuijieClients, useRuijieStatus, withZteApNode } from "../features/clients/ruijie";
 
 function FloorplanEmptyState({
@@ -181,6 +182,7 @@ export function HomeFloorplan({
   });
   const [placingApId, setPlacingApId] = useState<string | null>(null);
   const [floorId, setFloorId] = useState<string | null>(null);
+  const [view3d, setView3d] = useState(false);
   const [surveyUi, setSurveyUi] = useState<{
     clientMac: string;
     needManualClient: boolean;
@@ -318,14 +320,32 @@ export function HomeFloorplan({
     [layout, field5g, field24g],
   );
   const surveyClientOptions = useMemo(() => buildSurveyClientOptions(allClients), [allClients]);
+  const [r5cObs, setR5cObs] = useState<Record<string, { rssi: number; channel: number }>>({});
+  const [probing, setProbing] = useState(false);
+  const [probeNote, setProbeNote] = useState("");
+  const runMonitorProbe = async () => {
+    setProbing(true); setProbeNote("");
+    try {
+      const res = await fetch("/api/v1/wifi/monitor-probe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seconds: 36 }) });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || res.status);
+      const map: Record<string, { rssi: number; channel: number }> = {};
+      for (const o of data.observations ?? []) map[String(o.mac).toLowerCase()] = { rssi: o.rssi, channel: o.channel };
+      setR5cObs(map);
+      setProbeNote(tr("R5C 听测 {0} 台", Object.keys(map).length));
+    } catch (e) { setProbeNote(String(e)); } finally { setProbing(false); }
+  };
   const probeResults = useMemo(() => {
     if (!baseLayout?.floors || anchors.length === 0) return [];
     return ruijie.terminals
       .filter((t) => t.apHost && t.rssi && Number(t.rssi) < 0 && (t.band === "5g" || t.band === "2.4g"))
-      .map((t) => ({ terminal: t, result: probeRoomByRssi(baseLayout.floors!, anchors, { apHost: t.apHost!, rssiDbm: Number(t.rssi), band: t.band as "5g" | "2.4g" }) }))
+      .map((t) => {
+        const o = t.mac ? r5cObs[t.mac.toLowerCase()] : undefined;
+        return { terminal: t, r5c: o, result: probeRoomByRssi(baseLayout.floors!, anchors, { apHost: t.apHost!, rssiDbm: Number(t.rssi), band: t.band as "5g" | "2.4g", r5cRssiDbm: o?.rssi, r5cBand: o ? (o.channel > 14 ? "5g" : "2.4g") : undefined }) };
+      })
       .filter((r) => r.result)
       .sort((a, b) => Number(b.terminal.rssi) - Number(a.terminal.rssi));
-  }, [baseLayout, anchors, ruijie.terminals]);
+  }, [baseLayout, anchors, ruijie.terminals, r5cObs]);
   const locatedDots = useMemo(() => {
     if (!layout) return [];
     const perRoom = new Map<string, number>();
@@ -338,6 +358,22 @@ export function HomeFloorplan({
       return [{ id: terminal.mac || terminal.ip, label: terminal.label || terminal.name, x: room.probePos[0] + (n % 4 - 1.5) * 420, y: room.probePos[1] + 520 + Math.floor(n / 4) * 420, confidence: result.confidence }];
     });
   }, [layout, probeResults]);
+  const dots3d = useMemo<Floorplan3DDot[]>(() => {
+    if (!baseLayout?.floors) return [];
+    const perRoom = new Map<string, number>();
+    return probeResults.flatMap(({ terminal, result }) => {
+      if (!result) return [];
+      const fl = baseLayout.floors!.find((f) => f.id === result.best.floorId);
+      const room = fl?.rooms.find((r) => r.id === result.best.roomId);
+      if (!fl || !room) return [];
+      const key = `${fl.id}:${room.id}`;
+      const n = perRoom.get(key) ?? 0;
+      perRoom.set(key, n + 1);
+      return [{ id: terminal.mac || terminal.ip, label: terminal.label || terminal.name, floorId: fl.id,
+        x: room.probePos[0] + (n % 4 - 1.5) * 420, y: room.probePos[1] + 520 + Math.floor(n / 4) * 420,
+        confidence: result.confidence }];
+    });
+  }, [baseLayout, probeResults]);
   const weakClients = useMemo(
     () =>
       allClients
@@ -493,11 +529,17 @@ export function HomeFloorplan({
                   onClick={() => setFloorId(f.id)}
                   className={`u5-btn ${layout.id === f.id ? "u5-btn-primary" : "u5-btn-secondary"}`}>{f.name}</button>
               ))}
+              <button type="button" aria-pressed={view3d} onClick={() => setView3d((v) => !v)}
+                className={`u5-btn ${view3d ? "u5-btn-primary" : "u5-btn-secondary"}`}>{tr("3D 三层")}</button>
               <span className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{tr("按手绘图绘制，比例示意")}</span>
             </div>
           )}
           <UnplacedApNotice aps={unplacedAps} placingApId={placingApId} onToggle={setPlacingApId} />
           <div className="grid gap-4 lg:grid-cols-12">
+            {view3d && layout.floors ? (
+              <Floorplan3D floors={layout.floors} dots={dots3d} selectedFloorId={layout.id}
+                onSelectFloor={(id) => setFloorId(id)} />
+            ) : (
             <FloorplanSvgCanvas
               layout={layout} metrics={metrics} ports={snap.ports} apNodes={allApNodes} primaryApId={primaryApId} locatedDots={locatedDots}
               pins={resolvedPins} heatBand={heatBand} has24g={has24g} viewMode={ui.viewMode} field5g={field5g} field24g={field24g}
@@ -514,13 +556,17 @@ export function HomeFloorplan({
               onPinsChange={(next) => setPinState((prev) => ({ ...prev, local: next }))} onPinsCommit={persistPins}
               onCapturePoint={(pt) => void handleCapturePoint(pt)} onRemoveSurvey={(id, e) => void handleRemoveSurvey(id, e)}
             />
+            )}
             <div className="space-y-4 lg:col-span-5">
               <FloorplanCoverageMatrix roomCoverage={roomCoverage} calMode={activeCalSummary.mode} calBadgeText={calBadgeText} apNodes={allApNodes} has24g={has24g} />
               {probeResults.length > 0 && (
                 <section className="ui-panel overflow-hidden">
                   <div className="flex items-center justify-between gap-2 px-4 py-3 ui-hairline-b">
                     <h3 className="text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">{tr("终端房间探测")}</h3>
-                    <span className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{tr("按服务 AP + RSSI 推测")}</span>
+                    <button type="button" disabled={probing} onClick={() => void runMonitorProbe()} className="u5-btn u5-btn-secondary">
+                      {probing ? tr("R5C 听测中…") : tr("R5C 双测点探测")}
+                    </button>
+                    <span className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{probeNote || tr("服务 AP + R5C 听测")}</span>
                   </div>
                   <div className="max-h-[420px] overflow-y-auto px-4 py-2">
                     {probeResults.map(({ terminal, result }) => result && (
@@ -529,7 +575,7 @@ export function HomeFloorplan({
                         <span className="min-w-0">
                           <span className="block truncate font-medium text-[var(--u5-ink)]">{terminal.label || terminal.name}</span>
                           <span className="block text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
-                            {result.anchor.label} · {terminal.band === "5g" ? "5G" : "2.4G"} {terminal.rssi} dBm · {tr("约 {0} m", result.rangeM)}
+                            {result.anchor.label} · {terminal.band === "5g" ? "5G" : "2.4G"} {terminal.rssi} dBm{probeResults.find((p) => p.terminal === terminal)?.r5c ? ` · R5C ${probeResults.find((p) => p.terminal === terminal)!.r5c!.rssi} dBm` : ""} · {tr("约 {0} m", result.rangeM)}
                           </span>
                         </span>
                         <span className="shrink-0 text-right">
