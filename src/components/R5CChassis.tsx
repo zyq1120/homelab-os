@@ -91,6 +91,14 @@ export function R5CChassis({
         <circle cx="58" cy="40" r="11" fill="#2b3037" stroke="#6b727c" strokeWidth="1.6" />
         <rect x="40" y="72" width="36" height="7" rx="3.5" fill="#14171c" stroke="#6b727c" strokeWidth="1.3" />
         <text x="58" y="96" textAnchor="middle" fontSize="9" fill="#aeb6c0">microSD</text>
+        {/* rear panel edge: two USB 3.0 Type-A host sockets */}
+        {[30, 54].map((y) => (
+          <g key={y}>
+            <rect x="90" y={y} width="23" height="16" rx="2" fill="url(#r5c-shield)" stroke="#6b727c" strokeWidth="1.1" />
+            <rect x="93" y={y + 3} width="17" height="10" rx="1" fill="#14171c" />
+            <rect x="93" y={y + 3} width="17" height="4.5" fill="#2563eb" />
+          </g>
+        ))}
       </g>
 
       {/* top lid cooling fins running front-to-back */}
@@ -168,14 +176,18 @@ export function R5CChassis({
       {/* USB NIC on a cable led out from behind the chassis */}
       {interactive ? (
         <g onClick={() => onSelectPort?.("eth2")} style={{ cursor: "pointer" }} role="button" aria-label="eth2 USB 网卡">
-          <path d="M 392 150 C 440 190, 438 250, 402 292" fill="none" stroke="#9aa2ab" strokeWidth="5" strokeLinecap="round" />
+          {/* USB-A plug in the upper rear socket, cable down the right side into the NIC */}
+          <path d="M 441 131 C 455 185, 452 258, 420 314" fill="none" stroke="#3a4048" strokeWidth="6" strokeLinecap="round" />
+          <path d="M 441 131 C 455 185, 452 258, 420 314" fill="none" stroke="#9aa2ab" strokeWidth="2" strokeLinecap="round" opacity="0.55" />
+          <polygon points="400,136 438,121 443,137 405,152" fill="#1f242b" stroke="#7d858f" strokeWidth="1.4" strokeLinejoin="round" />
+          <polygon points="400,136 412,131 417,147 405,152" fill="url(#r5c-shield)" stroke="#6b727c" strokeWidth="1" />
           {selectedPort?.toLowerCase() === "eth2" && <rect x="316" y="282" width="112" height="74" rx="10" fill="none" stroke="#3b82f6" strokeWidth="2.5" />}
           <rect x="326" y="292" width="92" height="54" rx="8" fill="#1f242b" stroke="#7d858f" strokeWidth="1.5" />
-          <rect x="352" y="302" width="42" height="34" rx="3" fill="url(#r5c-shield)" stroke="#6b727c" />
-          <rect x="357" y="307" width="32" height="24" rx="2" fill="#14171c" />
-          <circle cx="338" cy="334" r="4" fill={ledColor(eth2)} />
+          <rect x="336" y="302" width="42" height="34" rx="3" fill="url(#r5c-shield)" stroke="#6b727c" />
+          <rect x="341" y="307" width="32" height="24" rx="2" fill="#14171c" />
+          <circle cx="390" cy="334" r="4" fill={ledColor(eth2)} />
           <circle cx="406" cy="334" r="4" fill={eth2Up ? "#fbbf24" : "#3f454d"} />
-          {eth2Up && <path d="M 373 336 C 373 372, 356 388, 350 412" fill="none" stroke="#eab308" strokeWidth={selectedPort?.toLowerCase() === "eth2" ? 11 : 8} strokeLinecap="round" opacity="0.9" />}
+          {eth2Up && <path d="M 357 336 C 357 372, 344 388, 338 412" fill="none" stroke="#eab308" strokeWidth={selectedPort?.toLowerCase() === "eth2" ? 11 : 8} strokeLinecap="round" opacity="0.9" />}
           <text x="372" y="366" textAnchor="middle" fontSize="11" fontWeight="600" fill="currentColor">eth2 USB 网卡</text>
           <text x="372" y="382" textAnchor="middle" fontSize="10" fill="currentColor" opacity="0.65">
             {eth2Up && eth2 ? (eth2.speedMbps >= 1000 ? `${eth2.speedMbps / 1000}G 已连接` : `${eth2.speedMbps}M 已连接`) : "未连接"}
