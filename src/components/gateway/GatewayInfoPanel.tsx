@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import type { NetworkSnapshot } from "../../types/network";
-import { mergeRuijieClients, useRuijieStatus } from "../../features/clients/ruijie";
+import { mergeRuijieClients, ruijieMllbLabel, useRuijieStatus } from "../../features/clients/ruijie";
 import { getJSON } from "../tools/toolsApi";
 import { PRODUCT } from "../../lib/version";
 
@@ -83,6 +83,8 @@ export function GatewayInfoPanel({ snap }: { snap: NetworkSnapshot }) {
         {ruijie.wans.map((w) => (
           <Row key={w.id} k={`锐捷 ${w.label}`} v={`${w.ip ? `${w.ip} · ` : ""}↓${fmtRate(w.downBps)} ↑${fmtRate(w.upBps)}`} />
         ))}
+        <Row k="锐捷双 WAN IPv4" v={ruijieMllbLabel(ruijie.dualWan?.ipv4)} />
+        <Row k="锐捷双 WAN IPv6" v={ruijieMllbLabel(ruijie.dualWan?.ipv6)} />
         <Row k="代理模式" v={snap.mihomo.online ? `${snap.mihomo.mode} · ${snap.mihomo.version}` : "离线"} />
         <Row k="代理连接" v={snap.mihomo.activeConnections ?? "—"} />
         <Row k="Tailscale" v={snap.tailscale.online ? `在线 ${snap.tailscale.version}` : "离线"} />

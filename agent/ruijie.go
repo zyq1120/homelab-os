@@ -81,6 +81,31 @@ type ruijiePort struct {
 	Duplex    string `json:"duplex,omitempty"`
 }
 
+// ruijieMllb is the measured dual-WAN runtime state from eWeb
+// devSta mllb (IPv4) / mllb6 (IPv6): mode is "master" (primary/backup)
+// or "weight" (load balance by weight), master_list carries each
+// interface's primary flag (m) and weight (w), and intf (IPv4 only)
+// is the interface currently carrying the default route. Nothing here
+// is assumed; the UI labels derive from these fields alone.
+type ruijieMllbInterface struct {
+	ID     string `json:"id"`
+	Master bool   `json:"master"`
+	Weight int64  `json:"weight"`
+}
+
+type ruijieMllb struct {
+	Mode       string                `json:"mode"`
+	Enable     bool                  `json:"enable"`
+	Policy     string                `json:"policy,omitempty"`
+	ActiveIntf string                `json:"activeIntf,omitempty"`
+	Interfaces []ruijieMllbInterface `json:"interfaces"`
+}
+
+type ruijieDualWAN struct {
+	IPv4 *ruijieMllb `json:"ipv4,omitempty"`
+	IPv6 *ruijieMllb `json:"ipv6,omitempty"`
+}
+
 type ruijieStatus struct {
 	OK         bool             `json:"ok"`
 	Configured bool             `json:"configured"`
@@ -90,6 +115,7 @@ type ruijieStatus struct {
 	WANs       []ruijieWAN      `json:"wans"`
 	Ports      []ruijiePort     `json:"ports,omitempty"`
 	MeshAPs    []meshAP         `json:"meshAps,omitempty"`
+	DualWAN    *ruijieDualWAN   `json:"dualWan,omitempty"`
 }
 
 // meshAP is a Mesh sub-AP behind the main ZTE AP (operator-confirmed);
@@ -263,6 +289,8 @@ func (c *ruijieClient) fetchLocked(ctx context.Context) (*ruijieStatus, error) {
 		{"method": "devSta.get", "params": map[string]any{"module": "flow", "data": map[string]any{"func": "interface_info"}}},
 		{"method": "devSta.get", "params": map[string]any{"module": "port_status", "data": map[string]any{}}},
 		{"method": "devSta.get", "params": map[string]any{"module": "policy_route", "data": map[string]any{}}},
+		{"method": "devSta.get", "params": map[string]any{"module": "mllb", "data": map[string]any{}}},
+		{"method": "devSta.get", "params": map[string]any{"module": "mllb6", "data": map[string]any{}}},
 	}
 	data, err := c.cmdArrLocked(ctx, modules)
 	if errors.Is(err, errRuijieAuth) {
@@ -340,6 +368,11 @@ func (c *ruijieClient) fetchLocked(ctx context.Context) (*ruijieStatus, error) {
 	if len(data) > 3 {
 		applyRouteViaR5C(st, parseRuijiePolicies(data[3]))
 	}
+	if len(data) > 5 {
+		if v4, v6 := parseRuijieMllb(data[4]), parseRuijieMllb(data[5]); v4 != nil || v6 != nil {
+			st.DualWAN = &ruijieDualWAN{IPv4: v4, IPv6: v6}
+		}
+	}
 	for i := range st.WANs {
 		for _, pt := range st.Ports {
 			if strings.EqualFold(pt.Name, st.WANs[i].ID) {
@@ -371,6 +404,30 @@ func parseRuijiePorts(raw json.RawMessage) []ruijiePort {
 			Status: p.Status, SpeedMbps: parseRuijieInt(p.Speed), Duplex: p.Duplex})
 	}
 	return ports
+}
+
+func parseRuijieMllb(raw json.RawMessage) *ruijieMllb {
+	var out struct {
+		Mode       string `json:"mode"`
+		Enable     string `json:"enable"`
+		Policy     string `json:"policy"`
+		Intf       string `json:"intf"`
+		MasterList []struct {
+			Ifname string `json:"ifname"`
+			M      string `json:"m"`
+			W      string `json:"w"`
+		} `json:"master_list"`
+	}
+	if json.Unmarshal(raw, &out) != nil || out.Mode == "" {
+		return nil
+	}
+	m := &ruijieMllb{Mode: out.Mode, Enable: out.Enable == "1",
+		Policy: out.Policy, ActiveIntf: out.Intf, Interfaces: []ruijieMllbInterface{}}
+	for _, it := range out.MasterList {
+		m.Interfaces = append(m.Interfaces, ruijieMllbInterface{
+			ID: it.Ifname, Master: it.M == "1", Weight: parseRuijieInt(it.W)})
+	}
+	return m
 }
 
 func (a *Agent) ruijieStatus(ctx context.Context) *ruijieStatus {
@@ -461,7 +518,8 @@ func isRuijieIPName(name string) bool {
 }
 
 // --- Per-device "route via R5C" policy routes -------------------------
-// The Ruijie balances its two WANs by source IP; a policy route
+// Whatever the measured dual-WAN mode (master/backup or weighted
+// balance, see devSta mllb), a policy route
 // (devConfig policy_route, highest priority) pins one terminal's
 // source IP to WAN1, the line whose gateway is the R5C, so that
 // device's traffic goes through the R5C network (its DNS/proxy

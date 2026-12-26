@@ -90,6 +90,8 @@ export interface BuildGraphInput {
   narrow: boolean;
   orientation: "horizontal" | "vertical";
   ruijieWans?: Array<{ id: string; label: string; upBps: number; downBps: number }>;
+  /** Measured Ruijie dual-WAN label (主备 / 负载均衡), from eWeb mllb. */
+  ruijieDualWanLabel?: string;
 }
 
 const PERSONAL_KINDS = new Set<DeviceKind>([

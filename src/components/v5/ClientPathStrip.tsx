@@ -10,6 +10,8 @@ interface ClientPathStripProps {
   client: ClientDevice;
   snap: NetworkSnapshot;
   compact: boolean;
+  /** Measured Ruijie dual-WAN label (主备 / 负载均衡), from eWeb mllb. */
+  ruijieDualWanLabel?: string;
 }
 
 function HopLine({ hop, className = "" }: { hop: { airNext?: boolean }; className?: string }) {
@@ -20,7 +22,7 @@ function HopLine({ hop, className = "" }: { hop: { airNext?: boolean }; classNam
  * UniFi-inspired compact 4-hop end-to-end link chain:
  * Device --(5G -48 dBm)--> Access Point --(1G)--> R5C Gateway --(14 ms)--> ISP
  */
-export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps) {
+export function ClientPathStrip({ client, snap, compact, ruijieDualWanLabel }: ClientPathStripProps) {
   const isWired = client.band === "wired";
   const matchedAp = client.uplinkNodeId
     ? snap.apNodes.find((a) => a.id === client.uplinkNodeId)
@@ -81,7 +83,7 @@ export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps)
     icon: (size: "sm" | "md") => <HardwareGlyph kind="ruijie-eg105g" size={size} />,
     title: tr("锐捷 EG105G"),
     sub: ["192.168.110.1"],
-    linkNext: tr("双 WAN 1:1"),
+    linkNext: ruijieDualWanLabel || tr("双 WAN 模式未采集"),
     tone: "ok" as const,
     linkTone: wanLinkTone,
   };

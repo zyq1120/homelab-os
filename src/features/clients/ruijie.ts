@@ -1,3 +1,4 @@
+import { tr } from "../../i18n/index.ts";
 import { useEffect, useState } from "react";
 import type { ApRadioNode, ClientDevice, DeviceKind } from "../../types/network";
 import { httpGet } from "../../lib/http";
@@ -22,6 +23,15 @@ export interface RuijieTerminal {
   downBps: number;
   routeViaR5c?: boolean;
 }
+export interface RuijieMllbInterface { id: string; master: boolean; weight: number }
+export interface RuijieMllb {
+  mode: string;
+  enable: boolean;
+  policy?: string;
+  activeIntf?: string;
+  interfaces: RuijieMllbInterface[];
+}
+export interface RuijieDualWan { ipv4?: RuijieMllb; ipv6?: RuijieMllb }
 export interface RuijieStatus {
   ok: boolean;
   configured: boolean;
@@ -30,6 +40,7 @@ export interface RuijieStatus {
   wans: RuijieWAN[];
   ports?: RuijiePort[];
   meshAps?: MeshAP[];
+  dualWan?: RuijieDualWan;
 }
 
 export interface MeshAP {
@@ -49,17 +60,18 @@ export interface MeshAP {
 // regular terminals whose uplink is the Ruijie node; no special panel.
 export interface RuijieWAN { id: string; label: string; ip?: string; status?: string; speedMbps?: number; duplex?: string; upBps: number; downBps: number }
 export interface RuijiePort { name: string; panelName: string; ip?: string; status: string; speedMbps?: number; duplex?: string }
-export function useRuijieStatus(): { clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[]; meshAps: MeshAP[]; ports: RuijiePort[] } {
-  const [state, setState] = useState<{ clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[]; meshAps: MeshAP[]; ports: RuijiePort[] }>({ clients: [], wans: [], terminals: [], meshAps: [], ports: [] });
+export function useRuijieStatus(): { clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[]; meshAps: MeshAP[]; ports: RuijiePort[]; dualWan: RuijieDualWan | null } {
+  const empty = { clients: [], wans: [], terminals: [], meshAps: [], ports: [], dualWan: null };
+  const [state, setState] = useState<{ clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[]; meshAps: MeshAP[]; ports: RuijiePort[]; dualWan: RuijieDualWan | null }>(empty);
   useEffect(() => {
     let alive = true;
     const load = () => {
       httpGet<RuijieStatus>("/api/v1/ruijie/status")
         .then((d) => {
           if (!alive) return;
-          setState(d.ok ? { clients: ruijieToClients(d.terminals, d.meshAps ?? []), wans: d.wans ?? [], terminals: d.terminals, meshAps: d.meshAps ?? [], ports: d.ports ?? [] } : { clients: [], wans: [], terminals: [], meshAps: [], ports: [] });
+          setState(d.ok ? { clients: ruijieToClients(d.terminals, d.meshAps ?? []), wans: d.wans ?? [], terminals: d.terminals, meshAps: d.meshAps ?? [], ports: d.ports ?? [], dualWan: d.dualWan ?? null } : empty);
         })
-        .catch(() => alive && setState({ clients: [], wans: [], terminals: [], meshAps: [], ports: [] }));
+        .catch(() => alive && setState(empty));
     };
     load();
     const t = setInterval(load, 1000);
@@ -72,6 +84,59 @@ export function useRuijieStatus(): { clients: ClientDevice[]; wans: RuijieWAN[];
 }
 export function useRuijieClients(): ClientDevice[] {
   return useRuijieStatus().clients;
+}
+
+// Dual-WAN labels derive only from the measured eWeb mllb/mllb6 state
+// the agent collects (mode master = primary/backup, weight = load
+// balance). Missing measurement reads as uncollected, never a guessed
+// mode — the gateway was switched from 1:1 balance to primary/backup
+// while the UI still claimed balance, which is why this is dynamic.
+const ruijieIntfLabel = (id: string) => (id === "wan" ? tr("移动 WAN") : id === "wan1" ? "WAN1" : id);
+const ruijieWeights = (m: RuijieMllb) =>
+  ["wan", "wan1"].map((id) => m.interfaces.find((i) => i.id === id)?.weight ?? "—").join(":");
+
+export function ruijieMllbLabel(m?: RuijieMllb | null): string {
+  if (!m?.mode) return tr("模式未采集");
+  if (m.mode === "master") {
+    const main = m.interfaces.find((i) => i.master);
+    const backup = m.interfaces.find((i) => !i.master);
+    const base = main && backup
+      ? tr("主备（{0} 主 · {1} 备）", ruijieIntfLabel(main.id), ruijieIntfLabel(backup.id))
+      : tr("主备");
+    return m.activeIntf ? `${base} · ${tr("当前出口 {0}", ruijieIntfLabel(m.activeIntf))}` : base;
+  }
+  if (m.mode === "weight") return tr("负载均衡 {0}", ruijieWeights(m));
+  return m.mode;
+}
+
+export function ruijieDualWanShortLabel(dualWan?: RuijieDualWan | null): string {
+  const m = dualWan?.ipv4;
+  if (!m?.mode) return tr("双 WAN 模式未采集");
+  if (m.mode === "master") return tr("双 WAN 主备");
+  if (m.mode === "weight") return tr("双 WAN 负载均衡 {0}", ruijieWeights(m));
+  return `${tr("双 WAN")} ${m.mode}`;
+}
+
+export function ruijieDualWanMetric(dualWan?: RuijieDualWan | null): { label: string; value: string; sub?: string } {
+  const m = dualWan?.ipv4;
+  if (!m?.mode) return { label: tr("双 WAN 模式"), value: "—", sub: tr("未采集") };
+  if (m.mode === "master") {
+    const main = m.interfaces.find((i) => i.master);
+    const backup = m.interfaces.find((i) => !i.master);
+    return {
+      label: tr("双 WAN 模式"),
+      value: tr("主备"),
+      sub: main && backup ? `${ruijieIntfLabel(main.id)} ${tr("主")} · ${ruijieIntfLabel(backup.id)} ${tr("备")}` : undefined,
+    };
+  }
+  if (m.mode === "weight") {
+    return {
+      label: tr("负载均衡"),
+      value: ruijieWeights(m).replace(":", " : "),
+      sub: m.policy === "sip" ? tr("源 IP 分流") : m.policy === "sdip" ? tr("源/目的 IP 分流") : m.policy,
+    };
+  }
+  return { label: tr("双 WAN 模式"), value: m.mode };
 }
 
 export function ruijieToClients(terminals: RuijieTerminal[], meshAps: MeshAP[] = []): ClientDevice[] {

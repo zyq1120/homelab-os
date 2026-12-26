@@ -351,10 +351,10 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
       const isRuijie = rjWans.length > 0 && (branch.ap.id === "ruijie" || /锐捷|ruijie/i.test(branch.ap.name || ""));
       if (isRuijie) {
         // Dual-broadband downstream gateway: its own PPPoE line plus a
-        // second WAN into the R5C LAN (1:1 load balance), and the USB
-        // NIC collection link into its LAN. Port state comes from the
-        // known wiring; rates are the live eWeb dual-WAN counters.
-        apNode.subtitle = tr("双 WAN 1:1 · 中兴 Mesh AP 发射 WiFi");
+        // second WAN into the R5C LAN, and the USB NIC collection link
+        // into its LAN. The dual-WAN mode label is the measured eWeb
+        // mllb state (primary/backup or weighted balance), never assumed.
+        apNode.subtitle = `${input.ruijieDualWanLabel || tr("双 WAN 模式未采集")} · ${tr("中兴 Mesh AP 发射 WiFi")}`;
         const wanDirect = rjWans.find((w) => w.id === "wan");
         const wanViaR5c = rjWans.find((w) => w.id === "wan1");
         if (wanDirect) {

@@ -22,7 +22,7 @@ import { TopologyCanvasView } from "../features/topology/TopologyCanvasView";
 import { TopologyNodeOverlay, TopologySpotlightBar } from "../features/topology/TopologyNodeOverlay";
 import { TopologyControls } from "../features/topology/TopologyControls";
 import { MobileTopologyTree } from "./observe/MobileTopologyTree";
-import { mergeRuijieClients, useRuijieStatus, withZteApNode } from "../features/clients/ruijie";
+import { mergeRuijieClients, ruijieDualWanShortLabel, useRuijieStatus, withZteApNode } from "../features/clients/ruijie";
 
 export {
   classifyDeviceCategory,
@@ -185,7 +185,7 @@ export function FlowTree({
   const forceExpandSsids = Boolean(query.trim()) || bandFilter !== "all" || uplinkFilter !== "all" || onlyActiveRate || (showOffline && !showOnline);
   const collapsed = useMemo<Record<string, boolean>>(() => (forceExpandSsids ? {} : savedGroups), [forceExpandSsids, savedGroups]);
 
-  const { clients: ruijieClients, wans: ruijieWans, terminals: ruijieTerminals, meshAps: ruijieMeshAps } = useRuijieStatus();
+  const { clients: ruijieClients, wans: ruijieWans, terminals: ruijieTerminals, meshAps: ruijieMeshAps, dualWan: ruijieDualWan } = useRuijieStatus();
   const topoSnap = useMemo(() => ({ ...snap, apNodes: withZteApNode(snap.apNodes ?? [], ruijieTerminals, ruijieMeshAps) }), [snap, ruijieTerminals, ruijieMeshAps]);
   const onlineClients = useMemo(
     () => filterTopologyClients(mergeRuijieClients(snap.clients, ruijieClients), { showOnline, showOffline, onlyActiveRate, uplinkFilter, bandFilter, query }),
@@ -195,8 +195,8 @@ export function FlowTree({
   const { livingGroups, wiredDirect, bedroomClients } = useMemo(() => groupTopologyClients(onlineClients, groupBy), [onlineClients, groupBy]);
 
   const { nodes, edges, canvasW: rawCanvasW, canvasH, right } = useMemo(
-    () => buildTopologyGraph({ snap: topoSnap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount: onlineClients.length, collapsed, narrow, orientation, ruijieWans }),
-    [topoSnap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineClients.length, collapsed, narrow, orientation, ruijieWans],
+    () => buildTopologyGraph({ snap: topoSnap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount: onlineClients.length, collapsed, narrow, orientation, ruijieWans, ruijieDualWanLabel: ruijieDualWanShortLabel(ruijieDualWan) }),
+    [topoSnap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineClients.length, collapsed, narrow, orientation, ruijieWans, ruijieDualWan],
   );
   const canvasW = orientation === "horizontal" && !narrow ? Math.min(1220, right + 135) : rawCanvasW;
   const nodesRef = useRef(nodes);

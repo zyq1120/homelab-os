@@ -25,7 +25,7 @@ import {
   type LivingBucketModel,
   type TopologyGroupBy,
 } from "../../features/topology/topologyTypes";
-import { mergeRuijieClients, useRuijieStatus, withZteApNode, type RuijieWAN } from "../../features/clients/ruijie";
+import { mergeRuijieClients, ruijieDualWanShortLabel, useRuijieStatus, withZteApNode, type RuijieWAN } from "../../features/clients/ruijie";
 
 export interface MobileTopologyTreeProps {
   snap: NetworkSnapshot;
@@ -43,6 +43,7 @@ export interface MobileTopologyTreeProps {
 
 interface MobileApBranch {
   ruijieWans?: RuijieWAN[];
+  ruijieDualWanLabel?: string;
   ap: ApRadioNode;
   clients: ClientDevice[];
   buckets: LivingBucketModel[];
@@ -240,7 +241,7 @@ function MobileApBranchCard({
     .join(" / ");
   const rjWans = branch.ruijieWans ?? [];
   const subtitle = rjWans.length > 0
-    ? tr("双 WAN 1:1 · 中兴 Mesh AP 发射 WiFi")
+    ? `${branch.ruijieDualWanLabel || tr("双 WAN 模式未采集")} · ${tr("中兴 Mesh AP 发射 WiFi")}`
     : branch.isMesh
     ? meshMeta
       ? `Mesh ${meshMeta}`
@@ -345,7 +346,7 @@ export function MobileTopologyTree({
 }: MobileTopologyTreeProps) {
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
 
-  const { clients: ruijieClients, wans: ruijieWans, terminals: ruijieTerminals, meshAps: ruijieMeshAps } = useRuijieStatus();
+  const { clients: ruijieClients, wans: ruijieWans, terminals: ruijieTerminals, meshAps: ruijieMeshAps, dualWan: ruijieDualWan } = useRuijieStatus();
   const onlineClients = useMemo(
     () =>
       filterTopologyClients(mergeRuijieClients(snap.clients, ruijieClients), {
@@ -391,14 +392,14 @@ export function MobileTopologyTree({
       const rates = measuredRates(clients);
       const isMesh = /mesh|无线/i.test(`${ap.model} ${ap.backhaul}`);
       const isRuijie = ap.id === "ruijie" || /锐捷|ruijie/i.test(ap.name || "");
-      return { ap, clients, buckets, ...rates, isMesh, ruijieWans: isRuijie ? ruijieWans : undefined };
+      return { ap, clients, buckets, ...rates, isMesh, ruijieWans: isRuijie ? ruijieWans : undefined, ruijieDualWanLabel: isRuijie ? ruijieDualWanShortLabel(ruijieDualWan) : undefined };
     });
     return {
       wiredDirect: wired,
       apBranches: branches,
       directBuckets: buildBuckets(unassigned, groupBy),
     };
-  }, [onlineClients, groupBy, snap.apNodes, ruijieWans, ruijieTerminals, ruijieMeshAps]);
+  }, [onlineClients, groupBy, snap.apNodes, ruijieWans, ruijieTerminals, ruijieMeshAps, ruijieDualWan]);
 
   const forceExpand =
     Boolean(query.trim()) ||

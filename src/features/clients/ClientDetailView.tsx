@@ -22,7 +22,7 @@ import { ClientDetailDesktopShell } from "./ClientDetailDesktopShell";
 import { HostServicesCard } from "../../components/services/HostServicesCard";
 import { formatBandLabel, formatPolicyLabel } from "./useClientsHistory";
 import type { AuditWindow } from "./useClientLogs";
-import { mergeRuijieClients, useRuijieStatus, withZteApNode, type RuijieTerminal } from "./ruijie";
+import { mergeRuijieClients, ruijieDualWanMetric, ruijieDualWanShortLabel, ruijieMllbLabel, useRuijieStatus, withZteApNode, type RuijieTerminal } from "./ruijie";
 import { HardwareGlyph, clientGlyphKind } from "../../components/HardwareGlyph";
 import { postJSON } from "../../components/tools/toolsApi";
 import { CameraLiveSection, isRtspCamera } from "./CameraLiveSection";
@@ -50,7 +50,7 @@ function SignalBar({ rssi }: { rssi: number | null }) {
 // address and per-port link state/speed come from eWeb devSta port_status
 // (panel: LAN0/LAN1/LAN2/LAN3-WAN1/WAN).
 function RuijieGatewaySection({ client, snap }: { client: ClientDevice; snap: NetworkSnapshot }) {
-  const { terminals, meshAps, wans, ports: panelPorts } = useRuijieStatus();
+  const { terminals, meshAps, wans, ports: panelPorts, dualWan } = useRuijieStatus();
   const wan = wans.find((w) => w.id === "wan");
   const wan1 = wans.find((w) => w.id === "wan1");
   const byPort = (port: string) => terminals.filter((t) => (t.port || "").toUpperCase() === port);
@@ -77,7 +77,7 @@ function RuijieGatewaySection({ client, snap }: { client: ClientDevice; snap: Ne
   }> = [
     {
       id: "WAN", role: tr("移动 WAN"), tone: "var(--u5-blue)",
-      peer: tr("移动宽带 PPPoE"), detail: wan?.ip ? `${wan.ip} · ${tr("双 WAN 负载均衡 1:1")}` : tr("双 WAN 负载均衡 1:1 · IP 未采集"),
+      peer: tr("移动宽带 PPPoE"), detail: wan?.ip ? `${wan.ip} · ${ruijieDualWanShortLabel(dualWan)}` : `${ruijieDualWanShortLabel(dualWan)} · IP ${tr("未采集")}`,
       up: wan ? wan.upBps / 1e6 : undefined, down: wan ? wan.downBps / 1e6 : undefined,
       negotiated: panelSpeed("WAN"), active: wan?.status ? wan.status === "on" : Boolean(wan),
     },
@@ -110,7 +110,7 @@ function RuijieGatewaySection({ client, snap }: { client: ClientDevice; snap: Ne
     { label: tr("下挂终端"), value: downstream ? `${downstream} ${tr("台")}` : "—" },
     { label: tr("移动 WAN"), value: wan ? `↓ ${fmtCompactRate(wan.downBps / 1e6)}` : "—", sub: wan ? `↑ ${fmtCompactRate(wan.upBps / 1e6)}` : undefined },
     { label: "WAN1", value: wan1 ? `↓ ${fmtCompactRate(wan1.downBps / 1e6)}` : "—", sub: wan1 ? `↑ ${fmtCompactRate(wan1.upBps / 1e6)}` : undefined },
-    { label: tr("负载均衡"), value: "1 : 1", sub: tr("源 IP 分流") },
+    ruijieDualWanMetric(dualWan),
   ];
   const groups: Array<{ title: string; rows: Array<[string, string]> }> = [
     { title: tr("身份"), rows: [
@@ -122,7 +122,8 @@ function RuijieGatewaySection({ client, snap }: { client: ClientDevice; snap: Ne
       [tr("在线状态"), client.online ? tr("在线") : tr("离线")],
     ]},
     { title: tr("链路"), rows: [
-      [tr("双 WAN"), tr("移动 PPPoE + 经 R5C，均衡 1:1")],
+      [tr("双 WAN") + " IPv4", ruijieMllbLabel(dualWan?.ipv4)],
+      [tr("双 WAN") + " IPv6", ruijieMllbLabel(dualWan?.ipv6)],
       [tr("下级网段"), "192.168.110.0/24"],
       [tr("Mesh AP"), mainApHost ? `${tr("主 AP")} ${mainApHost}${subAps ? ` + ${tr("子 AP")} ${subAps}` : ""}` : "—"],
       [tr("数据来源"), tr("本地 eWeb 自动登录采集（非 SSH）")],
@@ -198,7 +199,7 @@ function RuijieGatewaySection({ client, snap }: { client: ClientDevice; snap: Ne
 
 function RouterInfoSection({ client, snap }: { client: ClientDevice; snap: NetworkSnapshot }) {
   if (clientGlyphKind(client) === "ruijie-eg105g") return <RuijieGatewaySection client={client} snap={snap} />;
-  const { terminals, meshAps, wans } = useRuijieStatus();
+  const { terminals, meshAps, wans, dualWan } = useRuijieStatus();
   if (client.kind !== "router-ap" && client.kind !== "mesh-ap") return null;
   const meshSelf = meshAps.find(
     (m) => m.host === client.ip || (m.mac && client.mac && m.mac.toLowerCase() === client.mac.toLowerCase()),
@@ -238,10 +239,13 @@ function RouterInfoSection({ client, snap }: { client: ClientDevice; snap: Netwo
     ...(wans.length
       ? [{
           title: tr("锐捷双 WAN"),
-          rows: wans.map((w): [string, string] => [
-            w.label,
-            `↑ ${fmtCompactRate(w.upBps / 1e6)}  ↓ ${fmtCompactRate(w.downBps / 1e6)}`,
-          ]),
+          rows: [
+            [tr("双 WAN 模式"), ruijieMllbLabel(dualWan?.ipv4)] as [string, string],
+            ...wans.map((w): [string, string] => [
+              w.label,
+              `↑ ${fmtCompactRate(w.upBps / 1e6)}  ↓ ${fmtCompactRate(w.downBps / 1e6)}`,
+            ]),
+          ],
         }]
       : []),
   ];
@@ -551,7 +555,7 @@ function RouteViaR5cRow({ client }: { client: ClientDevice }) {
     try {
       await postJSON("/api/v1/ruijie/route-r5c", { mac: client.mac, ip: client.ip, enable: next });
       setOn(next);
-      setMsg(next ? tr("已走 R5C 网络") : tr("已恢复双 WAN 分流"));
+      setMsg(next ? tr("已走 R5C 网络") : tr("已恢复锐捷默认出口"));
     } catch {
       setMsg(tr("设置失败，锐捷未确认"));
     } finally { setBusy(false); }
@@ -832,7 +836,7 @@ export function ClientDetailView({
       ) : (
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-3 lg:gap-4">
-            <ClientPathStrip client={client} snap={snap} compact={compact} />
+            <ClientPathStrip client={client} snap={snap} compact={compact} ruijieDualWanLabel={ruijieDualWanShortLabel(ruijie.dualWan)} />
 
             <RouterInfoSection client={client} snap={snap} />
 

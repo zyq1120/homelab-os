@@ -40,7 +40,10 @@ func TestRuijieRatesPassThroughBps(t *testing.T) {
 			`{"data":{"wan":{"up":"4677","down":"3066"},"wan1":{"up":"2216","down":"1509"}}},` +
 			`{"count":"5","List":[{"name":"WAN","panel_name":"WAN","ipaddr":"100.73.1.2","status":"on","speed":"1000","duplex":"full"},` +
 			`{"name":"WAN1","panel_name":"LAN3/WAN1","ipaddr":"192.0.2.150","status":"on","speed":"1000","duplex":"full"},` +
-			`{"name":"LAN","panel_name":"LAN0","ipaddr":"192.0.2.1","status":"off","speed":"0","duplex":"NULL"}]}]}`))
+			`{"name":"LAN","panel_name":"LAN0","ipaddr":"192.0.2.1","status":"off","speed":"0","duplex":"NULL"}]},` +
+			`{"list":[]},` +
+			`{"enable":"1","policy":"sip","backup_discon":"0","mode":"master","intf":"wan","master_list":[{"ifname":"wan","m":"1","w":"1"},{"ifname":"wan1","m":"0","w":"1"}]},` +
+			`{"enable":"1","policy":"sdip","mode":"master","master_list":[{"ifname":"wan","m":"1","w":"1"},{"ifname":"wan1","m":"0","w":"1"}]}]}`))
 	}))
 	defer srv.Close()
 	c := &ruijieClient{base: srv.URL, sid: "test", http: srv.Client()}
@@ -59,6 +62,23 @@ func TestRuijieRatesPassThroughBps(t *testing.T) {
 	if st.WANs[0].IP != "100.73.1.2" || st.WANs[0].Status != "on" || st.WANs[0].SpeedMbps != 1000 ||
 		st.WANs[1].IP != "192.0.2.150" || len(st.Ports) != 3 || st.Ports[2].Status != "off" {
 		t.Fatalf("port_status not merged: wans=%+v ports=%+v", st.WANs, st.Ports)
+	}
+	// Dual-WAN mode is measured from devSta mllb/mllb6, never assumed:
+	// master/backup with wan primary and currently carrying traffic.
+	if st.DualWAN == nil || st.DualWAN.IPv4 == nil || st.DualWAN.IPv6 == nil ||
+		st.DualWAN.IPv4.Mode != "master" || !st.DualWAN.IPv4.Enable ||
+		st.DualWAN.IPv4.ActiveIntf != "wan" || st.DualWAN.IPv4.Policy != "sip" ||
+		len(st.DualWAN.IPv4.Interfaces) != 2 ||
+		!st.DualWAN.IPv4.Interfaces[0].Master || st.DualWAN.IPv4.Interfaces[1].Master ||
+		st.DualWAN.IPv6.Mode != "master" {
+		t.Fatalf("dualWan not measured: %+v", st.DualWAN)
+	}
+	weight := parseRuijieMllb([]byte(`{"enable":"1","mode":"weight","policy":"sip","master_list":[{"ifname":"wan","m":"0","w":"2"},{"ifname":"wan1","m":"0","w":"1"}]}`))
+	if weight == nil || weight.Mode != "weight" || weight.Interfaces[0].Weight != 2 || weight.Interfaces[1].Weight != 1 {
+		t.Fatalf("weight mode parse: %+v", weight)
+	}
+	if parseRuijieMllb([]byte(`{}`)) != nil {
+		t.Fatal("empty mllb must stay unknown, not a guessed mode")
 	}
 }
 
