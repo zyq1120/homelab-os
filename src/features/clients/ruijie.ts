@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ApRadioNode, ClientDevice, DeviceKind } from "../../types/network";
 import { httpGet } from "../../lib/http";
+import { friendlyDeviceName, splitDeviceLabel } from "../../lib/deviceName";
 
 export interface RuijieTerminal {
   name: string;
@@ -87,8 +88,8 @@ export function ruijieToClients(terminals: RuijieTerminal[], meshAps: MeshAP[] =
       const meshChild = meshChildOf(t);
       return {
       id: `ruijie-${t.mac || t.ip}`,
-      name: t.label || t.name,
-      hostname: t.name,
+      name: friendlyDeviceName(t.label || t.name) || t.name,
+      hostname: splitDeviceLabel(t.label || "").raw || t.name,
       model: meshChild?.model || (t.kind === "router-ap" && apHosts.has(t.ip) ? "ZXHN E2633" : t.vendor ?? ""),
       mac: t.mac,
       ip: t.ip,

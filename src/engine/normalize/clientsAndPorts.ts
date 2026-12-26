@@ -9,6 +9,7 @@ import type {
   NetworkSnapshot,
 } from "../../types/network.ts";
 import { resolveMacVendor } from "../../data/ouiDatabase.ts";
+import { friendlyDeviceName, splitDeviceLabel } from "../../lib/deviceName.ts";
 import {
   cleanStr,
   defaultPortMeta,
@@ -236,8 +237,15 @@ export function normalizeClients(
       const fallback = inferDeviceProfile(rawDisplay, hostname, mac, ip);
       if (fallback.kind !== "pc-tower") inferred = fallback;
     }
+    // Friendly primary name; the raw collected name stays in hostname
+    // (subtitle/detail/search) so nothing is lost.
+    const labelParts = splitDeviceLabel(hostname);
+    const rawHostname = labelParts.raw || hostname;
     const displayName =
-      alias || (hostname && hostname !== ip ? hostname : inferred.smartName || ip || model || mac);
+      alias ||
+      (hostname && hostname !== ip
+        ? friendlyDeviceName(hostname) || rawHostname
+        : inferred.smartName || ip || model || mac);
 
     const band: AccessBand | undefined =
       c.band === "wired" || c.band === "5g" || c.band === "2.4g" || c.band === "iot" || c.band === "vpn"
@@ -294,14 +302,14 @@ export function normalizeClients(
       id: mac.toLowerCase().replace(/:/g, "-"),
       name: displayName,
       alias,
-      hostname: hostname || ip,
+      hostname: rawHostname || ip,
       model: (model || inferred.model) + (c.confidence === "推测" ? "（推测）" : ""),
       confidence: typeof c.confidence === "string" ? c.confidence : undefined,
       evidence: typeof c.evidence === "string" ? c.evidence : undefined,
       mac,
       ip,
       fixedIp: Boolean(c.fixedIp),
-      localDns: hostname && hostname !== ip ? `${hostname.toLowerCase()}.lan` : "--",
+      localDns: rawHostname && rawHostname !== ip && !rawHostname.includes(" ") ? `${rawHostname.toLowerCase()}.lan` : "--",
       zone: band === "iot" || inferred.zone === "iot" ? "iot" : "internal",
       band,
       ssid: typeof c.ssid === "string" && c.ssid ? c.ssid : undefined,
