@@ -87,6 +87,9 @@ type SiteConfig struct {
 	SpeedTest       SpeedTestConfig          `json:"speedTest,omitempty"`
 	Ruijie          RuijieConfig             `json:"ruijie,omitempty"`
 	ProxyView       ProxyViewConfig          `json:"proxyView,omitempty"`
+	ProxyNode       ProxyNodeConfig          `json:"proxyNode,omitempty"`
+	DeviceAlerts    DeviceAlertsConfig       `json:"deviceAlerts,omitempty"`
+	SpeedSchedule   SpeedScheduleConfig      `json:"speedSchedule,omitempty"`
 
 	// Fail-closed corruption markers populated when site.json exists on disk
 	// but fails to read or parse. Never serialized.

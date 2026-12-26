@@ -19,6 +19,7 @@ import { SqmControl, UpnpAudit } from "../../components/control/GatewayControls"
 import { AuditLogPanel } from "../../components/tools/AuditLogPanel";
 import { ExposurePanel } from "../../components/gateway/ExposurePanel";
 import { NotifyPanel } from "../../components/gateway/NotifyPanel";
+import { Features347Panel } from "../../components/gateway/Features347Panel";
 import { DhcpLedgerPanel } from "../../components/gateway/DhcpLedgerPanel";
 import { WanEventsPanel } from "../../components/gateway/WanEventsPanel";
 import { DnsObservePanel } from "../../components/observe/DnsObservePanel";
@@ -412,6 +413,7 @@ export function SettingsSectionBody({
       <>
         <ExposurePanel />
         <NotifyPanel />
+        <Features347Panel />
       </>
     );
   }

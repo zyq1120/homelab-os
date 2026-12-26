@@ -380,6 +380,8 @@ func (a *Agent) startBackgroundWorkers() {
 	a.startWorker(func() { a.sub.ipVendors.Run(a.life.ctx, a.sub.traffic) })
 	a.startWorker(func() { a.sub.autopilot.Run(a.life.ctx, a) })
 	a.startWorker(a.telemetryPublisher)
+	a.startWorker(a.deviceAlertWorker)
+	a.startWorker(a.speedScheduleWorker)
 }
 
 func (a *Agent) uiActive() bool {

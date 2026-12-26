@@ -54,3 +54,26 @@ func (s *SiteConfig) LatencyProxyGroups() []string {
 	}
 	return s.ProbeTargets.ProxyGroups
 }
+
+// ProxyNodeConfig describes the upstream proxy node whose free period ends.
+type ProxyNodeConfig struct {
+	Label       string `json:"label,omitempty"`
+	ExpiryDate  string `json:"expiryDate,omitempty"` // YYYY-MM-DD
+	Host        string `json:"host,omitempty"`
+	Port        int    `json:"port,omitempty"`
+	BackupLabel string `json:"backupLabel,omitempty"`
+}
+
+// DeviceAlertsConfig tunes anomaly detection thresholds.
+type DeviceAlertsConfig struct {
+	UploadSurgeMbps float64 `json:"uploadSurgeMbps,omitempty"`
+	NightTotalMbps  float64 `json:"nightTotalMbps,omitempty"`
+	CooldownMinutes int     `json:"cooldownMinutes,omitempty"`
+}
+
+// SpeedScheduleConfig is the daily automatic WAN speed test.
+type SpeedScheduleConfig struct {
+	Enabled *bool `json:"enabled,omitempty"`
+	Hour    int   `json:"hour,omitempty"`
+	Minute  int   `json:"minute,omitempty"`
+}
