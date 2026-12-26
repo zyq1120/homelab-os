@@ -100,6 +100,7 @@ const MODULE_TABS: Record<V5Module, TopTabItem[]> = {
     { id: "flows", label: tr("实时连接") },
   ],
   policy: [
+    { id: "groups", label: tr("策略组") },
     { id: "zones", label: tr("安全域矩阵") },
     { id: "unified", label: tr("策略总表") },
     { id: "device", label: tr("设备限速") },

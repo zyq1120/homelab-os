@@ -174,6 +174,7 @@ export const EN: Record<string, string> = {
   "设备": "Devices",
   "网口": "Ports",
   "策略组": "Policy groups",
+  "暂无锐捷下级在线设备": "No Ruijie downstream devices online",
   "节点": "Nodes",
   "容器": "Containers",
   "{0} 个 AP": "{0} {0|AP|APs}",

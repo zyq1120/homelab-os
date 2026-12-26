@@ -12,7 +12,14 @@ export function PolicyGroupPanel({ clients }: { clients: ClientDevice[] }) {
   const groups = useMemo(() => buildPolicyGroups(clients), [clients]);
   const [busy, setBusy] = useState<string>("");
   const [msg, setMsg] = useState("");
-  if (groups.length === 0) return null;
+  if (groups.length === 0) {
+    return (
+      <section className="u5-m-card flex flex-col p-4 md:border md:border-[var(--u5-hairline)] md:shadow-none">
+        <span className="text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">{tr("策略组")}</span>
+        <span className="mt-2 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{tr("暂无锐捷下级在线设备")}</span>
+      </section>
+    );
+  }
 
   const apply = async (group: PolicyGroup, enable: boolean) => {
     const target = enable ? tr("走 R5C 网络") : tr("恢复锐捷直连");

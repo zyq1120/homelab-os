@@ -16,6 +16,9 @@ import {
 import { ZoneMatrixTab } from "../../features/policy/ZoneMatrixTab";
 import { UnifiedPolicyTab } from "../../features/policy/UnifiedPolicyTab";
 import { DevicePolicyTab } from "../../features/policy/DevicePolicyTab";
+import { PolicyGroupPanel } from "../../features/policy/PolicyGroupPanel";
+import { mergeRuijieClients, useRuijieClients } from "../../features/clients/ruijie";
+import type { ReactNode } from "react";
 
 export type { PolicySubTab };
 export { summarizeCell, zoneState };
@@ -24,6 +27,21 @@ const selectPolicySlice = (s: TelemetryState) => ({
   clients: s.snap.clients,
   firewallRules: s.snap.firewallRules,
 });
+
+// Route policy groups (IoT / cameras / ESP / phones / computers ->
+// via R5C or direct) live on the policy page. Ruijie polling starts
+// only while this tab is mounted; clients merge the same way the
+// device list merges them so counts and via-R5C state stay measured.
+function PolicyGroupsTab({ clients, mobilePolicyNav }: { clients: NetworkSnapshot["clients"]; mobilePolicyNav: ReactNode }) {
+  const ruijieClients = useRuijieClients();
+  const allClients = useMemo(() => mergeRuijieClients(clients, ruijieClients), [clients, ruijieClients]);
+  return (
+    <div className="u5-page">
+      {mobilePolicyNav}
+      <PolicyGroupPanel clients={allClients} />
+    </div>
+  );
+}
 
 interface PolicyV5Props {
   snap?: NetworkSnapshot;
@@ -41,7 +59,7 @@ export function PolicyV5({ snap, subTab, initialMac = "", onSubTabChange }: Poli
   const [iotCount, setIotCount] = useState(0);
   const [selectedMac, setSelectedMac] = useState(() => initialMac.toUpperCase());
 
-  const source = useDevicePolicies(subTab !== "zones");
+  const source = useDevicePolicies(subTab !== "zones" && subTab !== "groups");
   const devPolicies = useMemo(() => source.data?.devices ?? [], [source.data]);
 
   const loadAll = useCallback(async (signal?: AbortSignal) => {
@@ -92,6 +110,7 @@ export function PolicyV5({ snap, subTab, initialMac = "", onSubTabChange }: Poli
         value={subTab}
         onChange={onSubTabChange}
         options={[
+          { id: "groups", label: tr("策略组") },
           { id: "zones", label: tr("安全域") },
           { id: "unified", label: tr("策略总览") },
           { id: "device", label: tr("终端限速") },
@@ -99,6 +118,14 @@ export function PolicyV5({ snap, subTab, initialMac = "", onSubTabChange }: Poli
       />
     </div>
   ) : null;
+
+  if (subTab === "groups") {
+    return (
+      <div role="tabpanel" aria-label={tr("策略组")} className="w-full">
+        <PolicyGroupsTab clients={clients} mobilePolicyNav={mobilePolicyNav} />
+      </div>
+    );
+  }
 
   if (subTab === "zones" && zoneRead !== "ok") {
     return (

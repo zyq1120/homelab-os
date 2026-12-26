@@ -3,7 +3,7 @@ import type { NetworkSnapshot } from "../../types/network";
 import type { DevicePolicyRecord, ZoneFirewallRule } from "../../engine/policy6Api";
 import { newDevicePolicy } from "../../components/v5/DevicePolicyEditor";
 
-export type PolicySubTab = "zones" | "unified" | "device";
+export type PolicySubTab = "groups" | "zones" | "unified" | "device";
 
 export interface PolicyNotice {
   tone: "ok" | "warn" | "err";

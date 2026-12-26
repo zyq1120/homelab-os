@@ -94,6 +94,7 @@ const PAGES: SearchItem[] = [
   page("rules", tr("分流规则"), { module: "proxy", tab: "policy" }, tr("rules 规则 rule provider")),
   page("flows", tr("实时连接"), { module: "proxy", tab: "flows" }, tr("flows 流表 连接 dns")),
   page("policy", tr("安全与策略"), { module: "policy", tab: "zones" }, tr("policy 防火墙 限速 排期 管控")),
+  page("policy-groups", tr("策略组"), { module: "policy", tab: "groups" }, tr("policy 策略组 走 r5c 直连 iot 摄像头 esp 手机 电脑")),
   page("speed", tr("网络测速"), { module: "speed" }, tr("speed 测速 内网 外网 代理")),
   page("docker", tr("容器服务"), { module: "docker" }, tr("docker 容器")),
   page("disks", tr("磁盘与存储"), { module: "drive", tab: "usage" }, tr("drive 硬盘 磁盘 存储")),

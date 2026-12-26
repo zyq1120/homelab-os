@@ -61,7 +61,7 @@ const VALID_TABS: Record<V5Module, readonly string[]> = {
   hardware: ["ports", "radio"] satisfies readonly HardwareSubTab[],
   timeline: ["main"],
   proxy: ["overview", "policy", "flows"] satisfies readonly ProxySubTab[],
-  policy: ["zones", "unified", "device"] satisfies readonly PolicySubTab[],
+  policy: ["groups", "zones", "unified", "device"] satisfies readonly PolicySubTab[],
   console: ["main"],
   speed: ["wan", "lan", "proxy"] satisfies readonly SpeedMode[],
   docker: ["main"],

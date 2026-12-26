@@ -13,7 +13,6 @@ import { CapsuleSeg, InlineSparkline, MobileGlassHeader, OutlineSeg, SignalBars,
 import type { ClientsSubTab } from "../../components/v5/ClientsV5";
 import { mergeRuijieClients, useRuijieClients } from "./ruijie";
 import { isIoTDevice } from "../../lib/iotDevice";
-import { PolicyGroupPanel } from "./PolicyGroupPanel";
 
 interface ClientListViewProps {
   snap: NetworkSnapshot;
@@ -521,8 +520,6 @@ export function ClientListView({
           </button>
         </div>
       </div>
-
-      <PolicyGroupPanel clients={allClients} />
 
       {!compact && (
         <div className="overflow-x-auto">
