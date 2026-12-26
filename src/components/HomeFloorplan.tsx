@@ -371,7 +371,7 @@ export function HomeFloorplan({
       perRoom.set(key, n + 1);
       return [{ id: terminal.mac || terminal.ip, label: terminal.label || terminal.name, floorId: fl.id,
         x: room.probePos[0] + (n % 4 - 1.5) * 420, y: room.probePos[1] + 520 + Math.floor(n / 4) * 420,
-        confidence: result.confidence }];
+        confidence: result.confidence, apHost: terminal.apHost, rssiDbm: Number(terminal.rssi) }];
     });
   }, [baseLayout, probeResults]);
   const weakClients = useMemo(
