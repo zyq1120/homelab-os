@@ -420,12 +420,16 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
         pushEdge(`e-collect-${branch.ap.id}`, gw, apNode, gwOut + 18, isVertical ? 56 : 48,
           undefined, undefined, false, tr("eth2 ↔ 锐捷 LAN 采集"), true);
       } else {
-        // ZTE Mesh AP sits behind the Ruijie gateway, not the R5C:
-        // draw its uplink from the Ruijie node when present.
-        const parent = branch.ap.id === "zte-e2633-ap" ? outNodes.find((n) => n.id === "ruijie") : undefined;
+        // ZTE Mesh main AP sits behind the Ruijie gateway, not the R5C;
+        // Mesh sub-APs hang under the main AP. Draw uplinks accordingly.
+        const parent = branch.ap.parentId
+          ? outNodes.find((n) => n.id === branch.ap.parentId)
+          : branch.ap.id === "zte-e2633-ap"
+            ? outNodes.find((n) => n.id === "ruijie")
+            : undefined;
         outNodes.push(apNode);
         pushEdge(`e-gw-${branch.ap.id}`, parent ?? gw, apNode, gwOut, isVertical ? 38 : 30, branch.rxMbps, branch.txMbps, branch.isMesh,
-          parent ? tr("锐捷 LAN ↔ 中兴 Mesh") : undefined);
+          branch.ap.parentId ? tr("Mesh 回程") : parent ? tr("锐捷 LAN ↔ 中兴 Mesh") : undefined);
       }
       for (const sl of bucketLayouts) {
         const sp = pt(apSsidDepth, sl.center);

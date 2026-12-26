@@ -185,8 +185,8 @@ export function FlowTree({
   const forceExpandSsids = Boolean(query.trim()) || bandFilter !== "all" || uplinkFilter !== "all" || onlyActiveRate || (showOffline && !showOnline);
   const collapsed = useMemo<Record<string, boolean>>(() => (forceExpandSsids ? {} : savedGroups), [forceExpandSsids, savedGroups]);
 
-  const { clients: ruijieClients, wans: ruijieWans, terminals: ruijieTerminals } = useRuijieStatus();
-  const topoSnap = useMemo(() => ({ ...snap, apNodes: withZteApNode(snap.apNodes ?? [], ruijieTerminals) }), [snap, ruijieTerminals]);
+  const { clients: ruijieClients, wans: ruijieWans, terminals: ruijieTerminals, meshAps: ruijieMeshAps } = useRuijieStatus();
+  const topoSnap = useMemo(() => ({ ...snap, apNodes: withZteApNode(snap.apNodes ?? [], ruijieTerminals, ruijieMeshAps) }), [snap, ruijieTerminals, ruijieMeshAps]);
   const onlineClients = useMemo(
     () => filterTopologyClients([...snap.clients, ...ruijieClients], { showOnline, showOffline, onlyActiveRate, uplinkFilter, bandFilter, query }),
     [snap.clients, ruijieClients, bandFilter, query, showOnline, showOffline, onlyActiveRate, uplinkFilter],

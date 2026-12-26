@@ -344,7 +344,7 @@ export function MobileTopologyTree({
 }: MobileTopologyTreeProps) {
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
 
-  const { clients: ruijieClients, wans: ruijieWans, terminals: ruijieTerminals } = useRuijieStatus();
+  const { clients: ruijieClients, wans: ruijieWans, terminals: ruijieTerminals, meshAps: ruijieMeshAps } = useRuijieStatus();
   const onlineClients = useMemo(
     () =>
       filterTopologyClients([...snap.clients, ...ruijieClients], {
@@ -361,7 +361,7 @@ export function MobileTopologyTree({
   const { wiredDirect, apBranches, directBuckets } = useMemo(() => {
     const { livingGroups, wiredDirect: wired, bedroomClients } = groupTopologyClients(onlineClients, groupBy);
     const allWireless = [...livingGroups.flatMap((g) => g.clients), ...bedroomClients];
-    const apNodes = withZteApNode(snap.apNodes ?? [], ruijieTerminals);
+    const apNodes = withZteApNode(snap.apNodes ?? [], ruijieTerminals, ruijieMeshAps);
     if (apNodes.length === 0) {
       return {
         wiredDirect: wired,
@@ -397,7 +397,7 @@ export function MobileTopologyTree({
       apBranches: branches,
       directBuckets: buildBuckets(unassigned, groupBy),
     };
-  }, [onlineClients, groupBy, snap.apNodes, ruijieWans, ruijieTerminals]);
+  }, [onlineClients, groupBy, snap.apNodes, ruijieWans, ruijieTerminals, ruijieMeshAps]);
 
   const forceExpand =
     Boolean(query.trim()) ||

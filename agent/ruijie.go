@@ -69,6 +69,21 @@ type ruijieStatus struct {
 	UpdatedAt  int64            `json:"updatedAt,omitempty"`
 	Terminals  []ruijieTerminal `json:"terminals"`
 	WANs       []ruijieWAN      `json:"wans"`
+	MeshAPs    []meshAP         `json:"meshAps,omitempty"`
+}
+
+// meshAP is a Mesh sub-AP behind the main ZTE AP. Source is the main
+// AP's web topology (operator-verified); station attribution under a
+// sub-AP is not collected, so no terminals are claimed for it.
+type meshAP struct {
+	ID         string `json:"id"`
+	Host       string `json:"host"`
+	Label      string `json:"label"`
+	Model      string `json:"model,omitempty"`
+	ParentHost string `json:"parentHost"`
+	Note       string `json:"note,omitempty"`
+	Source     string `json:"source"`
+	Online     bool   `json:"online"`
 }
 
 type ruijieClient struct {
@@ -332,6 +347,7 @@ func (a *Agent) ruijieStatus(ctx context.Context) *ruijieStatus {
 	zteCtx, zteCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	applyZteAttribution(st, a.zteStations(zteCtx))
 	zteCancel()
+	st.MeshAPs = a.zteMeshAPs(ctx)
 	c.cached, c.cachedAt = st, time.Now()
 	return st
 }

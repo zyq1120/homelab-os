@@ -281,3 +281,36 @@ func applyZteAttribution(st *ruijieStatus, stations map[string]zteStation) int {
 	}
 	return matched
 }
+
+// zteMeshAPs lists configured Mesh sub-APs with a live ping check from
+// the collection interface. Online means ICMP answered just now; a
+// sub-AP that stopped answering stays listed, marked offline, rather
+// than silently vanishing from the topology.
+func (a *Agent) zteMeshAPs(ctx context.Context) []meshAP {
+	cfg := a.siteConfig().ZteAP
+	if len(cfg.MeshChildren) == 0 {
+		return nil
+	}
+	parent, _, _, _, _, iface, _ := a.zteAPConfig()
+	out := make([]meshAP, 0, len(cfg.MeshChildren))
+	for _, ch := range cfg.MeshChildren {
+		host := strings.TrimSpace(ch.Host)
+		if host == "" {
+			continue
+		}
+		label := strings.TrimSpace(ch.Label)
+		if label == "" {
+			label = "中兴 Mesh 子 AP"
+		}
+		pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		err := exec.CommandContext(pingCtx, "ping", "-c", "1", "-W", "1", "-I", iface, host).Run()
+		cancel()
+		out = append(out, meshAP{
+			ID: "zte-mesh-" + strings.ReplaceAll(host, ".", "-"),
+			Host: host, Label: label, Model: strings.TrimSpace(ch.Model),
+			ParentHost: parent, Note: strings.TrimSpace(ch.Note),
+			Source: "主 AP Web 拓扑", Online: err == nil,
+		})
+	}
+	return out
+}

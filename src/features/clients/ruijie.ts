@@ -26,23 +26,35 @@ export interface RuijieStatus {
   error?: string;
   terminals: RuijieTerminal[];
   wans: Array<{ id: string; label: string; upBps: number; downBps: number }>;
+  meshAps?: MeshAP[];
+}
+
+export interface MeshAP {
+  id: string;
+  host: string;
+  label: string;
+  model?: string;
+  parentHost: string;
+  note?: string;
+  source: string;
+  online: boolean;
 }
 
 // Downstream Ruijie terminals, collected by the agent from the gateway's
 // local eWeb API. They merge into the ordinary device list / topology as
 // regular terminals whose uplink is the Ruijie node; no special panel.
 export interface RuijieWAN { id: string; label: string; upBps: number; downBps: number }
-export function useRuijieStatus(): { clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[] } {
-  const [state, setState] = useState<{ clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[] }>({ clients: [], wans: [], terminals: [] });
+export function useRuijieStatus(): { clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[]; meshAps: MeshAP[] } {
+  const [state, setState] = useState<{ clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[]; meshAps: MeshAP[] }>({ clients: [], wans: [], terminals: [], meshAps: [] });
   useEffect(() => {
     let alive = true;
     const load = () => {
       httpGet<RuijieStatus>("/api/v1/ruijie/status")
         .then((d) => {
           if (!alive) return;
-          setState(d.ok ? { clients: ruijieToClients(d.terminals), wans: d.wans ?? [], terminals: d.terminals } : { clients: [], wans: [], terminals: [] });
+          setState(d.ok ? { clients: ruijieToClients(d.terminals), wans: d.wans ?? [], terminals: d.terminals, meshAps: d.meshAps ?? [] } : { clients: [], wans: [], terminals: [], meshAps: [] });
         })
-        .catch(() => alive && setState({ clients: [], wans: [], terminals: [] }));
+        .catch(() => alive && setState({ clients: [], wans: [], terminals: [], meshAps: [] }));
     };
     load();
     const t = setInterval(load, 5000);
@@ -82,7 +94,9 @@ export function ruijieToClients(terminals: RuijieTerminal[]): ClientDevice[] {
       connection: (t.apLabel ? (t.band === "5g" ? "wifi-7" : "wifi-6") : "wired-1g") as "wired-1g" | "wifi-6" | "wifi-7",
       uplinkLabel:
         t.kind === "router-ap"
-          ? "锐捷下级 · 发射 WiFi"
+          ? apHosts.has(t.ip)
+            ? "锐捷下级 · Mesh 主 AP · 发射 WiFi"
+            : "锐捷下级 · 中兴 AP · 发射 WiFi（终端归属未采集）"
           : t.apLabel
             ? `锐捷下级 · 经${t.apLabel} ${t.band === "5g" ? "5G" : "2.4G"}${t.rssi ? ` ${t.rssi} dBm` : ""}`
             : "锐捷下级 · 经中兴 AP WiFi（归属未知）",
@@ -102,7 +116,7 @@ export const ZTE_AP_NODE_ID = "zte-e2633-ap";
 // The attributed ZTE Mesh AP is a real topology level between the Ruijie
 // gateway and its stations; synthesize its AP node from the attribution
 // data so stations hang under it instead of directly under Ruijie.
-export function withZteApNode(apNodes: ApRadioNode[], terminals: RuijieTerminal[]): ApRadioNode[] {
+export function withZteApNode(apNodes: ApRadioNode[], terminals: RuijieTerminal[], meshAps: MeshAP[] = []): ApRadioNode[] {
   const attributed = terminals.filter((t) => t.apLabel);
   if (attributed.length === 0 || apNodes.some((a) => a.id === ZTE_AP_NODE_ID)) return apNodes;
   const host = attributed.find((t) => t.apHost)?.apHost ?? "";
@@ -123,5 +137,25 @@ export function withZteApNode(apNodes: ApRadioNode[], terminals: RuijieTerminal[
     clientsWired: 0,
     online: true,
   };
-  return [...apNodes, node];
+  // Mesh sub-APs behind the main AP (from its web topology, via the
+  // agent). No station table is collected for them, so they carry no
+  // claimed terminals; the label says attribution is unknown.
+  const children: ApRadioNode[] = meshAps.map((m) => ({
+    id: m.id,
+    name: m.label,
+    model: m.model ? `${m.model} Mesh` : "ZTE Mesh",
+    location: `${m.host} · Mesh 回程 · 终端归属未知（${m.source}）${m.online ? "" : " · 当前无响应"}`,
+    ip: m.host,
+    mac: "",
+    backhaul: "mesh",
+    channel5g: "",
+    channel24g: "",
+    clients5g: 0,
+    clients24g: 0,
+    clientsIot: 0,
+    clientsWired: 0,
+    online: m.online,
+    parentId: ZTE_AP_NODE_ID,
+  }));
+  return [...apNodes, node, ...children];
 }

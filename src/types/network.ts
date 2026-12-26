@@ -144,6 +144,8 @@ export interface ApRadioNode {
   clientsIot: number;
   clientsWired: number;
   online: boolean;
+  /** Parent AP node id for Mesh sub-APs; absent for top-level APs. */
+  parentId?: string;
 }
 
 export type MeshNode = ApRadioNode;
