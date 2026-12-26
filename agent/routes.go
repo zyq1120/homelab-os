@@ -52,6 +52,7 @@ func (a *Agent) registerRoutes(mux *http.ServeMux) {
 	a.registerBluetoothScan(mux)
 	a.registerMonitorProbe(mux)
 	a.registerCameraStream(mux)
+	a.registerFeatures2346(mux)
 	(policy6Routes{deps: agentPolicyDeps{a}}).register(mux)
 	(floorplanRoutes{a}).register(mux)
 	(servicesRoutes{a}).register(mux)

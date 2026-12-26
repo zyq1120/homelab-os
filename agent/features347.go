@@ -245,7 +245,9 @@ func (a *Agent) deviceAlertWorker() {
 			return
 		case <-tick.C:
 			ctx, cancel := context.WithTimeout(a.life.ctx, 20*time.Second)
-			a.checkDeviceAlerts(a.ruijieStatus(ctx), time.Now())
+			st := a.ruijieStatus(ctx)
+			a.checkDeviceAlerts(st, time.Now())
+			a.recordDeviceHistory(st, time.Now())
 			cancel()
 		}
 	}

@@ -23,6 +23,7 @@ import { GatewayInfoPanel } from "../../components/gateway/GatewayInfoPanel";
 import { MeshAPPanel } from "../../components/gateway/MeshAPPanel";
 import { TailscaleSubnetPanel } from "../../components/gateway/TailscaleSubnetPanel";
 import { Features347Panel } from "../../components/gateway/Features347Panel";
+import { Features2346Panel } from "../../components/gateway/Features2346Panel";
 import { DhcpLedgerPanel } from "../../components/gateway/DhcpLedgerPanel";
 import { WanEventsPanel } from "../../components/gateway/WanEventsPanel";
 import { DnsObservePanel } from "../../components/observe/DnsObservePanel";
@@ -420,6 +421,7 @@ export function SettingsSectionBody({
         <ExposurePanel />
         <NotifyPanel />
         <Features347Panel />
+        <Features2346Panel />
       </>
     );
   }

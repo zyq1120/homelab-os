@@ -188,7 +188,7 @@ var ConfirmOps = map[string]bool{
 	"docker.stop": true, "docker.restart": true, "capture.start": true,
 	"storage.scan": true, "snapshot.restore": true, "dns.rewrite": true,
 	"samba.write": true, "cron.write": true, "port-forward": true,
-	"reboot": true, "service-stop": true, "wan-reconnect": true,
+	"reboot": true, "backup-restore": true, "service-stop": true, "wan-reconnect": true,
 	"nikki-op": true, "proxy-mode": true, "drive-delete": true,
 }
 
