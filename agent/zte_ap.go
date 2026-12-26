@@ -138,69 +138,110 @@ func telnetSession(ctx context.Context, host, user, pass string, cmds []string) 
 	return telnetSessionPort(ctx, host, "23", user, pass, cmds)
 }
 
-func telnetSessionPort(ctx context.Context, host, port, user, pass string, cmds []string) (string, error) {
-	d := net.Dialer{Timeout: 4 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, port))
-	if err != nil {
-		return "", err
-	}
-	defer conn.Close()
-	var buf strings.Builder
-	// readUntil searches only data received after the call starts. The
-	// login banner already contains the "/ #" shell prompt, so searching
-	// the cumulative buffer made every command return instantly before
-	// its output arrived and stainfo parsing always found 0 stations.
-	readUntil := func(needle string, timeout time.Duration) bool {
-		mark := buf.Len()
-		deadline := time.Now().Add(timeout)
-		tmp := make([]byte, 8192)
-		for time.Now().Before(deadline) {
-			_ = conn.SetReadDeadline(time.Now().Add(600 * time.Millisecond))
-			n, err := conn.Read(tmp)
-			if n > 0 {
-				buf.Write(tmp[:n])
-				if strings.Contains(buf.String()[mark:], needle) {
-					return true
-				}
-			}
-			if err != nil {
-				if ne, ok := err.(net.Error); ok && ne.Timeout() {
-					continue
-				}
-				return strings.Contains(buf.String()[mark:], needle)
-			}
-		}
-		return strings.Contains(buf.String()[mark:], needle)
-	}
-	if !readUntil("Login:", 5*time.Second) {
-		return buf.String(), errors.New("telnet login prompt not seen")
-	}
-	if _, err := conn.Write([]byte(user + "\n")); err != nil {
-		return buf.String(), err
-	}
-	if !readUntil("Password:", 5*time.Second) {
-		return buf.String(), errors.New("telnet password prompt not seen")
-	}
-	if _, err := conn.Write([]byte(pass + "\n")); err != nil {
-		return buf.String(), err
-	}
-	// Wrong credentials bounce back to a fresh "Login:" prompt; fail
-	// fast on that instead of burning the full timeout (the permanent
-	// login is expected to fail until the AP reboots).
+// pooledTelnet keeps one logged-in Telnet connection per AP so the
+// 5s RSSI refresh does not re-login (and risk the AP login lock) on
+// every cycle. Any error drops the connection; the next call dials
+// and logs in again.
+type pooledTelnet struct {
+	mu   sync.Mutex
+	conn net.Conn
+}
+
+var telnetPool sync.Map // host:port -> *pooledTelnet
+
+func telnetReadUntil(conn net.Conn, buf *strings.Builder, needle string, timeout time.Duration) bool {
 	mark := buf.Len()
-	deadline := time.Now().Add(6 * time.Second)
+	deadline := time.Now().Add(timeout)
 	tmp := make([]byte, 8192)
 	for time.Now().Before(deadline) {
 		_ = conn.SetReadDeadline(time.Now().Add(600 * time.Millisecond))
 		n, err := conn.Read(tmp)
 		if n > 0 {
 			buf.Write(tmp[:n])
+			if strings.Contains(buf.String()[mark:], needle) {
+				return true
+			}
+		}
+		if err != nil {
+			if ne, ok := err.(net.Error); ok && ne.Timeout() {
+				continue
+			}
+			return strings.Contains(buf.String()[mark:], needle)
+		}
+	}
+	return strings.Contains(buf.String()[mark:], needle)
+}
+
+func telnetRunCmds(conn net.Conn, cmds []string) (string, error) {
+	var buf strings.Builder
+	for _, c := range cmds {
+		if _, err := conn.Write([]byte(c + "\n")); err != nil {
+			return buf.String(), err
+		}
+		if !telnetReadUntil(conn, &buf, "/ #", 8*time.Second) {
+			return buf.String(), errors.New("telnet command timed out")
+		}
+	}
+	return buf.String(), nil
+}
+
+func telnetSessionPort(ctx context.Context, host, port, user, pass string, cmds []string) (string, error) {
+	key := net.JoinHostPort(host, port)
+	v, _ := telnetPool.LoadOrStore(key, &pooledTelnet{})
+	pool := v.(*pooledTelnet)
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+	drop := func() {
+		if pool.conn != nil {
+			pool.conn.Close()
+			pool.conn = nil
+		}
+	}
+	// Reuse the logged-in connection when it is still alive.
+	if pool.conn != nil {
+		if out, err := telnetRunCmds(pool.conn, cmds); err == nil {
+			return out, nil
+		}
+		drop()
+	}
+	d := net.Dialer{Timeout: 4 * time.Second}
+	conn, err := d.DialContext(ctx, "tcp", key)
+	if err != nil {
+		return "", err
+	}
+	var buf strings.Builder
+	fail := func(err error) (string, error) {
+		conn.Close()
+		return buf.String(), err
+	}
+	if !telnetReadUntil(conn, &buf, "Login:", 5*time.Second) {
+		return fail(errors.New("telnet login prompt not seen"))
+	}
+	if _, err := conn.Write([]byte(user + "\n")); err != nil {
+		return fail(err)
+	}
+	if !telnetReadUntil(conn, &buf, "Password:", 5*time.Second) {
+		return fail(errors.New("telnet password prompt not seen"))
+	}
+	if _, err := conn.Write([]byte(pass + "\n")); err != nil {
+		return fail(err)
+	}
+	// Wrong credentials bounce back to a fresh "Login:" prompt; fail
+	// fast on that instead of burning the full timeout.
+	mark := buf.Len()
+	deadline := time.Now().Add(6 * time.Second)
+	tmp := make([]byte, 8192)
+	loggedIn := false
+	for time.Now().Before(deadline) && !loggedIn {
+		_ = conn.SetReadDeadline(time.Now().Add(600 * time.Millisecond))
+		n, err := conn.Read(tmp)
+		if n > 0 {
+			buf.Write(tmp[:n])
 			fresh := buf.String()[mark:]
 			if strings.Contains(fresh, "/ #") {
-				goto loggedIn
-			}
-			if strings.Contains(fresh, "Login:") {
-				return buf.String(), errors.New("telnet login failed")
+				loggedIn = true
+			} else if strings.Contains(fresh, "Login:") {
+				break
 			}
 		}
 		if err != nil {
@@ -210,17 +251,16 @@ func telnetSessionPort(ctx context.Context, host, port, user, pass string, cmds 
 			break
 		}
 	}
-	return buf.String(), errors.New("telnet login failed")
-loggedIn:
-	for _, c := range cmds {
-		if _, err := conn.Write([]byte(c + "\n")); err != nil {
-			return buf.String(), err
-		}
-		// stainfo output ends with the shell prompt; wait for it, but do
-		// not hang forever on a slow radio query.
-		readUntil("/ #", 8*time.Second)
+	if !loggedIn {
+		return fail(errors.New("telnet login failed"))
 	}
-	return buf.String(), nil
+	out, err := telnetRunCmds(conn, cmds)
+	if err != nil {
+		conn.Close()
+		return buf.String() + out, err
+	}
+	pool.conn = conn // keep for reuse
+	return buf.String() + out, nil
 }
 
 var zteTempCredRe = regexp.MustCompile(`temp user: (\S+), pass: (\S+)`)
@@ -260,10 +300,10 @@ func (a *Agent) zteStations(ctx context.Context) map[string]zteStation {
 	c := zteAPGlobal
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.cached != nil && time.Since(c.cachedAt) < 15*time.Second {
+	if c.cached != nil && time.Since(c.cachedAt) < 5*time.Second {
 		return c.cached
 	}
-	// Failure backoff: the Ruijie status cache expires every 2s, and
+	// Failure backoff: the Ruijie status cache expires every 1s, and
 	// re-running the factory helper that often risks locking the AP's
 	// login session. Retry at most every 30s, serving stale-or-nil.
 	if c.lastErr != "" && time.Since(c.lastTry) < 30*time.Second {

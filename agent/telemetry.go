@@ -302,7 +302,7 @@ func (p *cachedTelemetryPayload) render(compact, zip bool) []byte {
 }
 
 func (a *Agent) telemetryPublisher() {
-	ticker := time.NewTicker(2 * time.Second)
+	ticker := time.NewTicker(1 * time.Second)
 	audit := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	defer audit.Stop()
@@ -333,7 +333,7 @@ func (a *Agent) telemetryPublisher() {
 }
 
 func (a *Agent) portSampler() {
-	ticker := time.NewTicker(2 * time.Second)
+	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
 	for {
 		a.samplePortsNow()

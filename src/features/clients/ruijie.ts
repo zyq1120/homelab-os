@@ -61,7 +61,7 @@ export function useRuijieStatus(): { clients: ClientDevice[]; wans: RuijieWAN[];
         .catch(() => alive && setState({ clients: [], wans: [], terminals: [], meshAps: [], ports: [] }));
     };
     load();
-    const t = setInterval(load, 2000);
+    const t = setInterval(load, 1000);
     return () => {
       alive = false;
       clearInterval(t);
