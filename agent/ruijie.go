@@ -38,6 +38,8 @@ type ruijieTerminal struct {
 	Label       string `json:"label"`
 	Kind        string `json:"kind"`
 	Vendor      string `json:"vendor,omitempty"`
+	Confidence  string `json:"confidence,omitempty"`
+	Evidence    string `json:"evidence,omitempty"`
 	IP          string `json:"ip"`
 	MAC         string `json:"mac"`
 	ConnectType string `json:"connectType"`
@@ -259,9 +261,10 @@ func (c *ruijieClient) fetchLocked(ctx context.Context) (*ruijieStatus, error) {
 				}
 				// eWeb flowUp/flowDown and interface up/down are already
 				// bits/sec on ReyeeOS; do not scale them.
-				label, kind, vendor := classifyRuijieTerminal(name, u.MAC)
+				cls := classifyDevice(name, u.MAC, parseRuijieInt(u.FlowUp), parseRuijieInt(u.FlowDown))
+				label, kind, vendor := cls.Label, cls.Kind, cls.Vendor
 				st.Terminals = append(st.Terminals, ruijieTerminal{
-					Name: name, Label: label, Kind: kind, Vendor: vendor,
+					Name: name, Label: label, Kind: kind, Vendor: vendor, Confidence: cls.Confidence, Evidence: cls.Evidence,
 					IP: u.UserIP, MAC: u.MAC, ConnectType: u.ConnectType, Port: u.Port, SSID: u.SSID, RSSI: u.RSSI,
 					UpBps: parseRuijieInt(u.FlowUp), DownBps: parseRuijieInt(u.FlowDown),
 					OnlineSince: parseRuijieInt(u.OnlineTime),
@@ -336,56 +339,6 @@ func (h ruijieRoutes) register(mux *http.ServeMux) {
 	})
 }
 
-// classifyRuijieTerminal identifies a downstream terminal from its DHCP
-// hostname first, then the MAC OUI vendor. Vendor alone never decides the
-// category: unknown hostnames stay 未知设备 with the vendor attached.
-func classifyRuijieTerminal(name, mac string) (label, kind, vendor string) {
-	oui := strings.ToLower(strings.ReplaceAll(mac, ":", ""))
-	if len(oui) > 6 {
-		oui = oui[:6]
-	}
-	vendor = ruijieOUIVendors[oui]
-	n := strings.ToLower(name)
-	switch {
-	case strings.Contains(n, "istoreos"):
-		return "主路由 R5C（eth2 上联）", "router-ap", vendor
-	case vendor == "中兴 ZTE":
-		// Owner-confirmed: the ZTE-OUI terminals downstream of the Ruijie
-		// gateway are router APs broadcasting the household WiFi; most
-		// downstream terminals join through them. eWeb user_list carries
-		// ssid/rssi fields but they are empty and every terminal reports
-		// connectType=wire on LAN2, so per-AP attribution is unknown.
-		return "中兴路由器 AP · 发射 WiFi", "router-ap", vendor
-	case strings.Contains(n, "chuangmi.camera"), strings.Contains(n, "ipcamera"),
-		strings.Contains(n, "ja_ipc"), strings.Contains(n, "camera"):
-		return "摄像头 · " + name, "camera", vendor
-	case strings.HasPrefix(n, "esp_"), strings.HasPrefix(n, "esp-"):
-		return "ESP 智能设备 · " + name, "iot", "乐鑫 Espressif"
-	case strings.Contains(n, "miaisooundbox"), strings.Contains(n, "miaisoundbox"), strings.Contains(n, "soundbox"):
-		return "小米小爱音箱 · " + name, "speaker", vendor
-	case strings.Contains(n, "cuco-plug"), strings.Contains(n, "plug"):
-		return "小米智能插座 · " + name, "smart-plug", vendor
-	case strings.Contains(n, "washer"):
-		return "米家洗衣机 · " + name, "washer", vendor
-	case strings.Contains(n, "realme"):
-		return "realme 手机 · " + name, "phone", vendor
-	case strings.Contains(n, "iphone"):
-		return "iPhone · " + name, "iphone", vendor
-	case strings.Contains(n, "desktop-"), strings.Contains(n, "laptop"):
-		return "电脑 · " + name, "pc-tower", vendor
-	case name == "" || name == "*" || isRuijieIPName(name):
-		if vendor != "" {
-			return "未知设备（" + vendor + "）", "iot", vendor
-		}
-		return "未知设备", "iot", vendor
-	default:
-		if vendor != "" {
-			return name + "（" + vendor + "）", "iot", vendor
-		}
-		return name, "iot", vendor
-	}
-}
-
 func isRuijieIPName(name string) bool {
 	parts := strings.Split(name, ".")
 	if len(parts) != 4 {
@@ -399,14 +352,3 @@ func isRuijieIPName(name string) bool {
 	return true
 }
 
-// OUI prefixes seen on downstream IoT/camera/phone hardware. Generic
-// vendor blocks only; no household device identity is hardcoded.
-var ruijieOUIVendors = map[string]string{
-	"94f827": "创米 Imilab", "607ea4": "创米 Imilab",
-	"b850d8": "小米", "4cc64c": "小米", "58b623": "小米", "b460ed": "小米",
-	"8cdc02": "中兴 ZTE", "cc29bd": "中兴 ZTE", "08aa89": "中兴 ZTE",
-	"d4d7cf": "realme", "3cc5dd": "高盛达", "44291e": "AltoBeam",
-	"48d890": "FN-LINK", "2cdd5f": "iComm",
-	"dc4f22": "乐鑫 Espressif", "c44f33": "乐鑫 Espressif",
-	"840d8e": "乐鑫 Espressif", "cc50e3": "乐鑫 Espressif",
-}

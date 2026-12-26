@@ -431,6 +431,13 @@ func buildClientsAndIPv4Maps(
 			nextIPToMac[c.IP] = mac
 			nextMacToIPv4[mac] = c.IP
 		}
+		if c.Confidence == "" {
+			cls := classifyDevice(c.Hostname, mac, int64(c.TxMbps*1e6), int64(c.RxMbps*1e6))
+			if c.Model == "" {
+				c.Model = cls.Kind
+			}
+			c.Confidence, c.Evidence = cls.Confidence, cls.Evidence
+		}
 		if sp, ok := a.clients.clientSparklines[store.CanonicalClientKey(mac, c.IP)]; ok {
 			c.HistoryRx = sp.Rx
 			c.HistoryTx = sp.Tx
@@ -562,7 +569,7 @@ func applyRuijieTerminals(byMAC map[string]*ClientTelemetry, st *ruijieStatus, u
 			uptime = now - t.OnlineSince
 		}
 		byMAC[mac] = &ClientTelemetry{
-			MAC: mac, IP: t.IP, Hostname: t.Label, Model: t.Kind,
+			MAC: mac, IP: t.IP, Hostname: t.Label, Model: t.Kind, Confidence: t.Confidence, Evidence: t.Evidence,
 			Online: true, Interface: "ruijie-lan", Band: "wired", SSID: ssid,
 			UplinkNode: uplink,
 			RxMbps:     round4(float64(t.DownBps) / 1e6),

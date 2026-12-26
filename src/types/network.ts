@@ -93,6 +93,8 @@ export interface ClientDevice {
   alias?: string;
   hostname: string;
   model: string;
+  confidence?: string;
+  evidence?: string;
   mac: string;
   ip: string;
   fixedIp: boolean;
