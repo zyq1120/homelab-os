@@ -57,7 +57,7 @@ export function SettingsV5({ section, onSelectSection, onCloseSection, snap: sna
     [snapProp, storeSlice],
   );
   const compact = useCompactLayout();
-  const active: SettingKey = section === "main" ? "firewall" : section;
+  const active: SettingKey = section === "main" ? "info" : section;
   const mobileDrill = section !== "main";
   const [query, setQuery] = useState("");
   const [armedKey, setArmedKey] = useState<"wan" | "reboot" | null>(null);

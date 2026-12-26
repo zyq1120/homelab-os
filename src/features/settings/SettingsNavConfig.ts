@@ -15,6 +15,7 @@ import {
 } from "../../components/v5/KubaiIcons";
 
 export type SettingKey =
+  | "info"
   | "firewall"
   | "wan"
   | "lan"
@@ -43,6 +44,7 @@ export interface OtaStatus {
 }
 
 export const SETTINGS_NAV: SettingsNavItem[] = [
+  { id: "info", label: tr("网关信息"), icon: Server },
   { id: "firewall", label: tr("安全与区域防火墙"), icon: Shield },
   { id: "wan", label: tr("外网宽带 WAN"), icon: Globe },
   { id: "lan", label: tr("局域网与 DHCP"), icon: Network },
@@ -57,7 +59,7 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
 ];
 
 export const MOBILE_SETTING_GROUPS: Array<{ label: string; ids: SettingKey[] }> = [
-  { label: tr("网络与接入"), ids: ["wan", "lan", "dns", "vpn"] },
+  { label: tr("网络与接入"), ids: ["info", "wan", "lan", "dns", "vpn"] },
   { label: tr("安全与转发"), ids: ["firewall", "portforward", "ddns", "sqm"] },
   { label: tr("运维与系统"), ids: ["crontab", "ai", "system"] },
 ];
