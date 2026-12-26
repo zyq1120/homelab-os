@@ -1,3 +1,4 @@
+import { goDiag } from "./lib/connectionDiag";
 import { tr } from "./i18n/index.ts";
 import { Suspense, lazy, memo, useCallback, useEffect, useState, type ReactNode } from "react";
 import { keepPageFor } from "./engine/pageUpdate.ts";
@@ -453,7 +454,7 @@ export function App() {
         {!liveReady ? (
           <div className="flex min-h-[60vh] flex-col items-center justify-center gap-2 p-8 text-[length:var(--u5-fs-base)] text-[var(--u5-ink-3)]">
             <StatusPulseDot tone={liveOffline ? "amber" : "green"} pulse={!liveOffline} />
-            <span>{liveOffline ? tr("无法连接主路由，正在重试…") : tr("正在读取实时遥测…")}</span>
+            <span>{liveOffline ? tr("无法连接主路由，正在重试…") : tr("正在读取实时遥测…")}</span>{liveOffline && <button type="button" className="u5-btn u5-btn-secondary" onClick={goDiag}>{tr("查看连接诊断")}</button>}
           </div>
         ) : (
           <LiveRefresh.Provider value={liveActive}>

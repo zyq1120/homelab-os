@@ -1,3 +1,4 @@
+import { goDiag } from "../../lib/connectionDiag";
 import { tr, trServer } from "../../i18n/index.ts";
 import { fmtBytes } from "../../lib/format";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
@@ -573,7 +574,7 @@ export function TimelineView({ mac, onSelectMac, onSelectClient, onBack }: {
       {t.error ? (
         <>
           <span role="alert">{t.error}</span>
-          <button type="button" className="u5-btn u5-btn-secondary" onClick={() => void t.refresh()}>{tr("重试")}</button>
+          <button type="button" className="u5-btn u5-btn-secondary" onClick={() => void t.refresh()}>{tr("重试")}</button><button type="button" className="u5-btn u5-btn-secondary" onClick={goDiag}>{tr("查看连接诊断")}</button>
         </>
       ) : (
         <span className="inline-flex items-center gap-2"><IconRefresh size={14} className="animate-spin text-[var(--u5-blue)]" />{tr("读取中…")}</span>

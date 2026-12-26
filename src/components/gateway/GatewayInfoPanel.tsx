@@ -3,6 +3,7 @@ import type { NetworkSnapshot } from "../../types/network";
 import { mergeRuijieClients, ruijieMllbLabel, useRuijieStatus } from "../../features/clients/ruijie";
 import { getJSON } from "../tools/toolsApi";
 import { PRODUCT } from "../../lib/version";
+import { runDiag, subscribeDiag, type DiagState } from "../../lib/connectionDiag";
 
 // Gateway information menu: one place summarising every real data source
 // the agent already collects (system, dual WAN, Mesh APs, terminals,
@@ -32,6 +33,30 @@ const fmtUptime = (s?: number) => (!s ? "—" : `${Math.floor(s / 86400)} 天 ${
 const fmtRate = (bps?: number) => (bps === undefined ? "—" : `${(bps / 1e6).toFixed(2)} Mbps`);
 const fmtTemp = (c?: number) => (c === undefined || c <= 0 ? "—" : `${c.toFixed(0)}°C`);
 
+
+const DIAG_LABEL: Record<string,string> = { ok:"正常", checking:"检测中", fail:"失败", unknown:"未知" };
+function ConnectionDiagCard() {
+  const [diag, setDiag] = useState<DiagState | null>(null);
+  useEffect(() => { const off = subscribeDiag(setDiag); void runDiag();
+    try { if (sessionStorage.getItem("hl-diag-focus")) { sessionStorage.removeItem("hl-diag-focus"); setTimeout(()=>document.getElementById("connection-diagnosis")?.scrollIntoView({behavior:"smooth"}),300); } } catch {}
+    return off; }, []);
+  return (
+    <section id="connection-diagnosis" className="u5-m-card flex flex-col gap-3 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <span className="u5-sec-title">连接诊断</span>
+        <button type="button" className="u5-btn u5-btn-secondary" disabled={diag?.checking} onClick={() => void runDiag()}>{diag?.checking ? "检测中…" : "重新检测"}</button>
+      </div>
+      {(diag?.segments ?? []).map(seg => (
+        <div key={seg.id} className="flex flex-wrap items-baseline justify-between gap-2 text-[length:var(--u5-fs-sm)]">
+          <span className="font-medium">{seg.label}</span>
+          <span>{DIAG_LABEL[seg.status]}{seg.lastSuccessAt ? ` · 上次成功 ${new Date(seg.lastSuccessAt).toLocaleTimeString()}` : ""}</span>
+          <span className="w-full text-[var(--u5-ink-3)]">{seg.reason}</span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function GatewayInfoPanel({ snap }: { snap: NetworkSnapshot }) {
   const ruijie = useRuijieStatus();
   const [node, setNode] = useState<NodeExpiry | null>(null);
@@ -55,6 +80,7 @@ export function GatewayInfoPanel({ snap }: { snap: NetworkSnapshot }) {
 
   return (
     <div className="flex w-full max-w-[960px] flex-col gap-4 lg:gap-6">
+      <ConnectionDiagCard />
       <Section title="系统">
         <Row k="设备" v={r.model || "—"} />
         <Row k="CPU" v={r.cpuModel || "—"} />

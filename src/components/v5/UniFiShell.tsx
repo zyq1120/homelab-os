@@ -1,3 +1,4 @@
+import { goDiag } from "../../lib/connectionDiag";
 import { tr } from "../../i18n/index.ts";
 import { DockGlass } from "./DockGlass";
 import React, { useEffect, useRef, useState } from "react";
@@ -282,7 +283,7 @@ export function UniFiShell({
       {/* Offline Banner */}
       {liveOffline && (
         <div className="shrink-0 bg-[var(--u5-warn-soft)] px-4 py-1.5 text-center text-[length:var(--u5-fs-sm)] font-medium text-[var(--u5-warn)]">
-          {tr("与主路由的实时遥测暂时中断，正在自动重连...")}
+          {tr("与主路由的实时遥测暂时中断，正在自动重连...")} <button type="button" className="underline" onClick={goDiag}>{tr("查看连接诊断")}</button>
         </div>
       )}
 
