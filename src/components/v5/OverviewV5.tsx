@@ -8,7 +8,8 @@ import { dayBytesOf, useClientDayBytes } from "../clients/ClientUi";
 import { useCompactLayout } from "../../hooks/useCompactLayout";
 import { shallowEqual, useTelemetrySlice, type TelemetryState } from "../../store/telemetryStore";
 import { classifyWifiRssi, isWeakWifiRssi, wifiSignalColorVar } from "../../lib/signalTone";
-import { fmtGb, rateSpanLabel } from "./UniFiPrimitives";
+import { rateSpanLabel } from "./UniFiPrimitives";
+import { fmtBytes } from "../../lib/format";
 import { OverviewDesktop } from "../../features/overview/OverviewDesktop";
 import { OverviewMobile } from "../../features/overview/OverviewMobile";
 
@@ -126,8 +127,8 @@ export function OverviewV5(props: OverviewV5Props) {
   const clientVolume = useCallback((c: OverviewClient) => dayBytesOf(dayBytes, c) ?? 0, [dayBytes]);
   const volumeText = useCallback((c: OverviewClient) => {
     const bytes = dayBytesOf(dayBytes, c);
-    if (bytes === undefined) return "—";
-    return bytes > 0 && bytes < 1048576 ? "<1 MB" : fmtGb(bytes / 1073741824);
+    if (bytes === undefined) return tr("未采集");
+    return fmtBytes(bytes);
   }, [dayBytes]);
 
   const onlineClients = useMemo(() => snap.clients.filter((c) => c.online), [snap.clients]);

@@ -10,6 +10,8 @@ export interface RuijieTerminal {
   label: string;
   kind: string;
   vendor?: string;
+  confidence?: string;
+  evidence?: string;
   ip: string;
   mac: string;
   connectType: string;
@@ -156,7 +158,10 @@ export function ruijieToClients(terminals: RuijieTerminal[], meshAps: MeshAP[] =
       id: `ruijie-${t.mac || t.ip}`,
       name: friendlyDeviceName(t.label || t.name) || t.name,
       hostname: splitDeviceLabel(t.label || "").raw || t.name,
-      model: meshChild?.model || (t.kind === "router-ap" && apHosts.has(t.ip) ? "ZXHN E2633" : t.vendor ?? ""),
+      model: meshChild?.model || (t.kind === "router-ap" && apHosts.has(t.ip) ? "ZXHN E2633" : ""),
+      classification: t.label || t.vendor || undefined,
+      confidence: t.confidence,
+      evidence: t.evidence,
       mac: t.mac,
       ip: t.ip,
       fixedIp: false,

@@ -218,7 +218,7 @@ export function mergeLiveTelemetry(
     if (!d || typeof d !== "object" || typeof d.id !== "string" || !d.id.trim() || typeof d.name !== "string" || !d.name.trim()) {
       continue;
     }
-    const status = d.status === "running" || d.status === "stopped" ? d.status : "stopped";
+    const status = d.status === "running" || d.status === "restarting" || (typeof d.uptime === "string" && /^Restarting\b/i.test(d.uptime)) ? (d.status === "running" ? "running" : "restarting") : "stopped";
     const network = typeof d.network === "string" && d.network ? d.network : "bridge";
     const volumes = Array.isArray(d.volumes)
       ? d.volumes.filter((v): v is string => typeof v === "string")

@@ -22,7 +22,7 @@ export function DockerV5({ snap, onDockerAction }: DockerV5Props) {
   const docker = snap ? snap.docker : storeDocker;
   const compact = useCompactLayout();
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "running" | "stopped">("all");
+  const [filter, setFilter] = useState<"all" | "running" | "restarting" | "stopped">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [armedStopId, setArmedStopId] = useState<string | null>(null);
@@ -55,7 +55,7 @@ export function DockerV5({ snap, onDockerAction }: DockerV5Props) {
     const q = query.trim().toLowerCase();
     return docker.filter((c) => {
       if (filter === "running" && c.status !== "running") return false;
-      if (filter === "stopped" && c.status === "running") return false;
+      if (filter === "stopped" && c.status !== "stopped") return false;
       if (q) {
         const hay = `${c.name} ${c.image} ${c.stack} ${c.role} ${c.ports}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -141,6 +141,7 @@ export function DockerV5({ snap, onDockerAction }: DockerV5Props) {
               options={[
                 { id: "all", label: tr("全部") },
                 { id: "running", label: tr("运行中") },
+                { id: "restarting", label: tr("重启中") },
                 { id: "stopped", label: tr("已停止") },
               ]}
             />
@@ -151,6 +152,7 @@ export function DockerV5({ snap, onDockerAction }: DockerV5Props) {
               options={[
                 { id: "all", label: tr("全部") },
                 { id: "running", label: tr("运行中") },
+                { id: "restarting", label: tr("重启中") },
                 { id: "stopped", label: tr("已停止") },
               ]}
             />

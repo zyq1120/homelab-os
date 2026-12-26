@@ -83,7 +83,7 @@ const page = (
 const PAGES: SearchItem[] = [
   page("dashboard", tr("网络概览"), { module: "overview" }, tr("network dashboard 概览 首页")),
   page("topology", tr("拓扑与户型"), { module: "topology", tab: "flow" }, tr("topology 拓扑 户型图 热力图")),
-  page("clients", tr("在线终端"), { module: "clients", tab: "list" }, tr("clients 设备 终端")),
+  page("clients", tr("网络终端"), { module: "clients", tab: "list" }, tr("clients 设备 终端 在线终端")),
   page("hardware", tr("端口与硬件"), { module: "hardware", tab: "ports" }, tr("hardware 网口 机箱 风扇 wan 事件 重拨")),
   page("radio", tr("射频遥测"), { module: "hardware", tab: "radio" }, tr("wi-fi wifi 信道 蓝牙 中枢 bluetooth")),
   page("timeline", tr("时光机"), { module: "timeline" }, tr("timeline 时间机器 时间线 连接日志 上线 离线 漫游 事件 审计")),
@@ -100,7 +100,7 @@ const PAGES: SearchItem[] = [
   page("disks", tr("磁盘与存储"), { module: "drive", tab: "usage" }, tr("drive 硬盘 磁盘 存储")),
   page("files", tr("文件浏览"), { module: "drive", tab: "files" }, tr("drive files 文件 共享")),
   page("mounts", tr("挂载状态"), { module: "drive", tab: "usage" }, tr("drive mount 挂载")),
-  page("settings-plugins", tr("系统设置与服务"), { module: "settings" }, tr("settings 设置 服务 重启 通知 webhook telegram 暴露 端口转发 upnp sqm")),
+  page("settings-plugins", tr("网关设置"), { module: "settings" }, tr("settings 设置 系统设置 系统设置与服务 服务 重启 通知 webhook telegram 暴露 端口转发 upnp sqm")),
   page("settings-remote", tr("远程与 HTTPS"), { module: "settings", tab: "vpn" }, tr("settings 设置 远程 https tailscale")),
   page("settings-console", tr("外观与关于"), { module: "settings", tab: "system" }, tr("settings 设置 主题 外观 版本")),
 ];
@@ -115,7 +115,7 @@ interface QuickModule {
 const QUICK_MODULES: QuickModule[] = [
   { id: "page:dashboard", label: tr("网络概览"), icon: IconHome, target: { kind: "page", module: "overview" } },
   { id: "page:topology", label: tr("拓扑与户型"), icon: IconTopology, target: { kind: "page", module: "topology", tab: "flow" } },
-  { id: "page:clients", label: tr("在线终端"), icon: IconLaptop, target: { kind: "page", module: "clients", tab: "list" } },
+  { id: "page:clients", label: tr("网络终端"), icon: IconLaptop, target: { kind: "page", module: "clients", tab: "list" } },
   { id: "page:hardware", label: tr("端口与硬件"), icon: IconCpu, target: { kind: "page", module: "hardware", tab: "ports" } },
   { id: "page:radio", label: tr("射频遥测"), icon: IconRadio, target: { kind: "page", module: "hardware", tab: "radio" } },
   { id: "page:timeline", label: tr("时光机"), icon: IconTimeMachine, target: { kind: "page", module: "timeline" } },
@@ -125,7 +125,7 @@ const QUICK_MODULES: QuickModule[] = [
   { id: "page:speed", label: tr("网络测速"), icon: IconSpeed, target: { kind: "page", module: "speed" } },
   { id: "page:docker", label: tr("容器服务"), icon: IconContainer, target: { kind: "page", module: "docker" } },
   { id: "page:files", label: tr("共享存储"), icon: IconHardDrive, target: { kind: "page", module: "drive" } },
-  { id: "page:settings-plugins", label: tr("系统设置"), icon: IconSettings, target: { kind: "page", module: "settings" } },
+  { id: "page:settings-plugins", label: tr("网关设置"), icon: IconSettings, target: { kind: "page", module: "settings" } },
 ];
 
 // Entries saved before settings and storage sections had their own address.

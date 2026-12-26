@@ -61,13 +61,7 @@ export function fmtMbps(v: number | undefined | null): string {
 }
 
 export function fmtCompactRate(v: number | undefined | null): string {
-  if (!isValidNum(v) || v < 0) return DASH;
-  if (v === 0) return "0";
-  if (v >= 1000) return `${(v / 1000).toFixed(1)}G`;
-  if (v >= 100) return `${v.toFixed(0)}M`;
-  if (v >= 1) return `${v.toFixed(1)}M`;
-  const kbps = v * 1000;
-  return kbps >= 1 ? `${kbps.toFixed(0)}K` : "<1K";
+  return fmtMbps(v);
 }
 
 export function fmtBpsRate(

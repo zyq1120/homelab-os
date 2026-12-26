@@ -152,7 +152,7 @@ export function OverviewMobile({
             <Cpu size={14} className="text-[var(--u5-ink-3)]" />
             <span>{upPorts}</span>
           </button>
-          <button type="button" onClick={onOpenRadio} className="inline-flex items-center gap-1 active:opacity-70" aria-label={tr("无线 AP")}>
+          <button type="button" onClick={onOpenRadio} className="inline-flex items-center gap-1 active:opacity-70" aria-label={tr("直连 AP")}>
             <Wifi size={14} className="text-[var(--u5-ink-3)]" />
             <span>{snap.apNodes.length}</span>
           </button>

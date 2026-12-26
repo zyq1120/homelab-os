@@ -643,7 +643,10 @@ function ClientGovernanceSection({
           <InsetKeyValueRow label={tr("MAC 地址")} value={client.mac || "—"} copyValue={client.mac || undefined} />
           <InsetKeyValueRow label={tr("主机名")} value={client.localDns || client.hostname || "—"} />
           <InsetKeyValueRow label={tr("接入节点")} value={client.uplinkLabel || tr("主路由")} />
-          <InsetKeyValueRow label={tr("设备型号")} value={client.model || client.name || "—"} />
+          <InsetKeyValueRow label={tr("设备型号")} value={client.model || client.hostname || "—"} />
+          {client.classification && client.classification !== client.model && (
+            <InsetKeyValueRow label={client.confidence === "推测" ? tr("推测分类") : tr("识别分类")} value={client.classification} />
+          )}
           <button
             type="button"
             onClick={onOpenTimeline}
@@ -677,7 +680,10 @@ function ClientGovernanceSection({
                       }`,
                 ],
                 ...(client.experiencePct != null ? [[tr("接入质量"), `${client.experiencePct}%`]] : []),
-                [tr("设备型号"), client.model || client.name || "-"],
+                [tr("设备型号"), client.model || client.hostname || "-"],
+                ...(client.classification && client.classification !== client.model
+                  ? [[client.confidence === "推测" ? tr("推测分类") : tr("识别分类"), client.classification]]
+                  : []),
               ].map(([k, v]) => (
                 <div key={k} className="flex min-h-[40px] items-center justify-between gap-3 lg:min-h-[36px]">
                   <span className="shrink-0 text-[var(--u5-ink-2)]">{k}</span>

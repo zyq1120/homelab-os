@@ -94,20 +94,26 @@
   border-right: 1px solid var(--u5-hairline);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 10px 0 12px;
+  align-items: stretch;
+  padding: 10px 8px 12px;
   gap: 4px;
   z-index: 30;
+  transition: width 160ms ease;
 }
+.u5-rail:hover, .u5-rail:focus-within { width: 168px; }
+.u5-rail-label { display:none; white-space:nowrap; font-size:var(--u5-fs-sm); }
+.u5-rail:hover .u5-rail-label, .u5-rail:focus-within .u5-rail-label { display:inline; }
 
 .u5-rail-btn {
-  width: 34px;
+  min-width: 34px;
   height: 34px;
+  gap: 10px;
+  padding: 0 8px;
+  justify-content: flex-start;
   border-radius: 8px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  color: #788292;
+  color: var(--u5-ink-2);
   transition: background-color 140ms ease, color 140ms ease;
 }
 

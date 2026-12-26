@@ -82,6 +82,8 @@ func ReadContainers(client *http.Client, stats map[string]StatSample) []model.Do
 		status := "stopped"
 		if c.State == "running" {
 			status = "running"
+		} else if c.State == "restarting" || strings.HasPrefix(c.Status, "Restarting") {
+			status = "restarting"
 		}
 		st := stats[shortID]
 		list = append(list, model.DockerTelemetry{

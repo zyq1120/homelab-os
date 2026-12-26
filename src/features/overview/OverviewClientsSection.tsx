@@ -199,8 +199,6 @@ export function OverviewClientsSection({
   mediumWifiCount,
   criticalWifiCount,
   weakWifiCount,
-  clientRate,
-  clientVolume,
   volumeText,
   onOpenClients,
   onOpenClientDetail,
@@ -257,7 +255,7 @@ export function OverviewClientsSection({
         <section className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <span className="text-[length:var(--u5-fs-xs)] font-medium text-[var(--u5-ink-3)]">
-              {tr("24h 活跃终端")}
+              {tr("24h 活跃终端（近 24 小时累计）")}
             </span>
           </div>
           <div className="u5-active-strip">
@@ -266,7 +264,7 @@ export function OverviewClientsSection({
               const isDup = (activeNameCounts.get(baseName) ?? 0) > 1;
               const accessTag = compactAccessTag(c);
               const displayName = middleEllipsis(baseName, 14);
-              const metricLabel = clientVolume(c) > 0 ? volumeText(c) : fmtCompactRate(clientRate(c));
+              const metricLabel = volumeText(c);
               return (
                 <button
                   key={c.id}
@@ -284,7 +282,7 @@ export function OverviewClientsSection({
                   <span className="u5-mono flex max-w-full items-center justify-center gap-1 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
                     {isDup && (
                       <span className="shrink-0 rounded-[var(--u5-r-xs)] bg-[var(--u5-subtle)] px-1 text-[var(--u5-ink-2)]">
-                        {accessTag}
+                        {c.ip ? `.${c.ip.split(".").pop()}` : accessTag}
                       </span>
                     )}
                     <span className="truncate">{metricLabel}</span>
@@ -471,7 +469,7 @@ export function OverviewClientsSection({
                       <span className="truncate font-medium text-[var(--u5-ink)]">{baseName}</span>
                       {isDup && (
                         <span className="u5-badge bg-[var(--u5-subtle)] text-[var(--u5-ink-2)]">
-                          {compactAccessTag(c)}
+                          {c.ip ? `.${c.ip.split(".").pop()}` : compactAccessTag(c)}
                         </span>
                       )}
                     </div>
@@ -511,7 +509,6 @@ export function OverviewClientsSection({
 export function MobileActiveClientsSection({
   activeTiles,
   onlineCount,
-  clientVolume,
   volumeText,
   onOpenClients,
   onOpenClientDetail,
@@ -534,10 +531,6 @@ export function MobileActiveClientsSection({
       <div className="u5-m-card divide-y divide-[var(--u5-hairline)]">
         {!activeTiles.length && <p className="px-4 py-4 text-[length:var(--u5-fs-base)] text-[var(--u5-ink-3)]">{tr("暂无活跃终端")}</p>}
         {activeTiles.slice(0, 5).map((c) => {
-          const liveRate =
-            typeof c.rxMbps === "number" || typeof c.txMbps === "number"
-              ? (typeof c.rxMbps === "number" ? c.rxMbps : 0) + (typeof c.txMbps === "number" ? c.txMbps : 0)
-              : undefined;
           return (
             <button
               key={c.id}
@@ -556,7 +549,7 @@ export function MobileActiveClientsSection({
                 </div>
               </div>
               <span className="u5-mono shrink-0 text-[length:var(--u5-fs-base)] font-medium text-[var(--u5-ink-2)]">
-                {clientVolume(c) > 0 ? volumeText(c) : fmtCompactRate(liveRate)}
+                {volumeText(c)}
               </span>
               <ChevronRight size={15} className="shrink-0 text-[var(--u5-ink-3)]" />
             </button>

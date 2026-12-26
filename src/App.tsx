@@ -335,6 +335,13 @@ export function App() {
       }
     };
     void preload();
+    // Preload other modules idle so route switches don't wait on chunk fetch.
+    const idle = window.setTimeout(() => {
+      for (const [mod, load] of Object.entries(MODULE_PRELOADERS)) {
+        if (mod !== activeModule) void load().catch(() => {});
+      }
+    }, 800);
+    return () => window.clearTimeout(idle);
   }, [authState, activeModule]);
 
   const goToSearchTarget = useCallback(
@@ -448,9 +455,12 @@ export function App() {
           <LiveRefresh.Provider value={liveActive}>
             <ErrorBoundary key={activeModule} resetKey={routeKey}>
               <Suspense
+                key={activeModule}
                 fallback={
-                  <div className="flex min-h-[40vh] items-center justify-center text-[length:var(--u5-fs-base)] text-[var(--u5-ink-3)]">
-                    {tr("加载中…")}
+                  <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-[length:var(--u5-fs-base)] text-[var(--u5-ink-3)]" role="status" aria-busy="true">
+                    <StatusPulseDot tone="green" pulse />
+                    <span>{tr("正在加载 {0}…", MODULE_TABS[activeModule][0].label)}</span>
+                    <button type="button" className="u5-btn u5-btn-secondary" onClick={() => window.location.reload()}>{tr("重试")}</button>
                   </div>
                 }
               >

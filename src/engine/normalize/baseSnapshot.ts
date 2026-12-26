@@ -275,7 +275,7 @@ export interface LiveTelemetryPayload {
     name: string;
     image: string;
     stack: string;
-    status: "running" | "stopped";
+    status: "running" | "stopped" | "restarting";
     uptime: string;
     ports: string;
     network: string;

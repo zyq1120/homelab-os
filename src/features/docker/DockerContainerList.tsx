@@ -191,9 +191,7 @@ export function DockerContainerList({
                   <td>
                     <span
                       className={`u5-badge ${
-                        running
-                          ? "bg-[var(--u5-ok-soft)] text-[var(--u5-ok)]"
-                          : "bg-[var(--u5-subtle)] text-[var(--u5-ink-3)]"
+                        running ? "bg-[var(--u5-ok-soft)] text-[var(--u5-ok)]" : c.status === "restarting" ? "bg-[var(--u5-warn-soft)] text-[var(--u5-warn)]" : "bg-[var(--u5-subtle)] text-[var(--u5-ink-3)]"
                       }`}
                     >
                       {running ? tr("运行中") : c.status === "restarting" ? tr("重启中") : tr("已停止")}
@@ -219,7 +217,7 @@ export function DockerContainerList({
                         type="button"
                         disabled={busy || locked(c)}
                         onClick={() => onAction(c, "restart")}
-                        title={locked(c) ? tr("管理入口受保护") : pendingRestart(c.id) ? tr("确认重启") : tr("重启容器")}
+                        title={locked(c) ? tr("管理入口受保护") : pendingRestart(c.id) ? tr("确认重启 {0}", c.name) : tr("重启 {0}", c.name)} aria-label={tr("重启 {0}", c.name)}
                         className="inline-flex h-7 min-w-7 items-center justify-center rounded-[var(--u5-r-xs)] px-1.5 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-2)] hover:bg-[var(--u5-hover)] disabled:opacity-35"
                       >
                         {pendingRestart(c.id) ? (
@@ -230,18 +228,14 @@ export function DockerContainerList({
                       </button>
                       <button
                         type="button"
-                        disabled={busy || (locked(c) && !canStart(c))}
+                        disabled={busy || c.status === "restarting" || (locked(c) && !canStart(c))}
                         onClick={() => onAction(c, running ? "stop" : "start")}
                         title={
                           locked(c) && !canStart(c)
                             ? tr("管理入口受保护")
-                            : running
-                              ? pendingStop(c.id)
-                                ? tr("再次点击确认停止")
-                                : tr("停止容器")
-                              : tr("启动容器")
+                            : c.status === "restarting" ? tr("{0} 重启中", c.name) : running ? pendingStop(c.id) ? tr("再次点击确认停止 {0}", c.name) : tr("停止 {0}", c.name) : tr("启动 {0}", c.name)
                         }
-                        className={`inline-flex h-7 min-w-7 items-center justify-center rounded-[var(--u5-r-xs)] px-1.5 text-[length:var(--u5-fs-xs)] disabled:opacity-35 ${
+                        aria-label={running ? tr("停止 {0}", c.name) : tr("启动 {0}", c.name)} className={`inline-flex h-7 min-w-7 items-center justify-center rounded-[var(--u5-r-xs)] px-1.5 text-[length:var(--u5-fs-xs)] disabled:opacity-35 ${
                           running && pendingStop(c.id)
                             ? "bg-[var(--u5-bad-soft)] text-[var(--u5-bad)]"
                             : "text-[var(--u5-ink-2)] hover:bg-[var(--u5-hover)]"

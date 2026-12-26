@@ -323,7 +323,7 @@ export function UniFiShell({
                 aria-current={on ? "page" : undefined}
                 className={`u5-rail-btn ${on ? "on" : ""}`}
               >
-                <Icon size={18} strokeWidth={1.75} variant={on ? "fill" : "outline"} />
+                <Icon size={18} strokeWidth={1.75} variant={on ? "fill" : "outline"} /><span className="u5-rail-label">{item.label}</span>
               </button>
             );
           })}
@@ -343,7 +343,7 @@ export function UniFiShell({
                 aria-current={on ? "page" : undefined}
                 className={`u5-rail-btn ${on ? "on" : ""}`}
               >
-                <Icon size={18} strokeWidth={1.75} variant={on ? "fill" : "outline"} />
+                <Icon size={18} strokeWidth={1.75} variant={on ? "fill" : "outline"} /><span className="u5-rail-label">{item.label}</span>
               </button>
             );
           })}
@@ -358,7 +358,7 @@ export function UniFiShell({
             aria-current={activeModule === "settings" ? "page" : undefined}
             className={`u5-rail-btn ${activeModule === "settings" ? "on" : ""}`}
           >
-            <IconSettings size={18} strokeWidth={1.75} variant={activeModule === "settings" ? "fill" : "outline"} />
+            <IconSettings size={18} strokeWidth={1.75} variant={activeModule === "settings" ? "fill" : "outline"} /><span className="u5-rail-label">{tr("网关设置")}</span>
           </button>
         </aside>
         )}

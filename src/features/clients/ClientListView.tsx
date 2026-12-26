@@ -94,6 +94,13 @@ function buildDesktopSubtitle(c: ClientDevice, displayName: string): string {
   if (modelValid) {
     parts.push(modelRaw);
   }
+  const classRaw = (c.classification ?? "").trim();
+  if (classRaw && norm(classRaw) !== modelNorm && norm(classRaw) !== dNorm) {
+    parts.push(`${c.confidence === "推测" ? tr("推测分类") : tr("识别分类")} ${classRaw}`);
+  }
+  if ((c.kind === "router-ap" || c.kind === "mesh-ap") && c.ip) {
+    parts.push(c.ip);
+  }
 
   if (parts.length === 0 && c.mac && norm(c.mac) !== dNorm && norm(c.mac) !== ipNorm) {
     parts.push(c.mac);
@@ -369,6 +376,17 @@ export function ClientListView({
     return { all, online, g5, g24, wired, managed, iot };
   }, [allClients, managedClient]);
 
+  const trafficOf = (x: ClientDevice) =>
+    typeof x.totalRxGb === "number" || typeof x.totalTxGb === "number"
+      ? (typeof x.totalRxGb === "number" ? x.totalRxGb : 0) + (typeof x.totalTxGb === "number" ? x.totalTxGb : 0)
+      : -1;
+  const rateOf = (x: ClientDevice) =>
+    typeof x.rxMbps === "number" || typeof x.txMbps === "number"
+      ? (typeof x.rxMbps === "number" ? x.rxMbps : 0) + (typeof x.txMbps === "number" ? x.txMbps : 0)
+      : -1;
+  const hasTrafficData = allClients.some((c) => trafficOf(c) >= 0);
+  const effectiveSort = sortBy === "traffic" && !hasTrafficData ? "rate" : sortBy;
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return allClients
@@ -387,21 +405,12 @@ export function ClientListView({
       })
       .sort((a, b) => {
         if (a.online !== b.online) return a.online ? -1 : 1;
-        if (sortBy === "rate") {
-          const score = (x: ClientDevice) =>
-            typeof x.rxMbps === "number" || typeof x.txMbps === "number"
-              ? (typeof x.rxMbps === "number" ? x.rxMbps : 0) + (typeof x.txMbps === "number" ? x.txMbps : 0)
-              : -1;
-          return score(b) - score(a);
-        }
-        if (sortBy === "name") return (a.alias || a.name).localeCompare(b.alias || b.name, "zh-CN");
-        const traffic = (x: ClientDevice) =>
-          typeof x.totalRxGb === "number" || typeof x.totalTxGb === "number"
-            ? (typeof x.totalRxGb === "number" ? x.totalRxGb : 0) + (typeof x.totalTxGb === "number" ? x.totalTxGb : 0)
-            : -1;
-        return traffic(b) - traffic(a);
+        if (effectiveSort === "rate") return rateOf(b) - rateOf(a);
+        if (effectiveSort === "name") return (a.alias || a.name).localeCompare(b.alias || b.name, "zh-CN");
+        // Missing cumulative data (-1) sorts last; rate breaks ties.
+        return trafficOf(b) - trafficOf(a) || rateOf(b) - rateOf(a);
       });
-  }, [allClients, scope, query, sortBy, managedClient]);
+  }, [allClients, scope, query, effectiveSort, managedClient]);
 
   const isClientPaused = (c: ClientDevice) =>
     control && c.mac ? deviceControlState(control, c.mac) === "paused" : Boolean(c.internetPaused);
@@ -520,6 +529,12 @@ export function ClientListView({
           </button>
         </div>
       </div>
+
+      {sortBy === "traffic" && !hasTrafficData && (
+        <div className="text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
+          {tr("暂无累计流量数据，已按实时速率排序")}
+        </div>
+      )}
 
       {!compact && (
         <div className="overflow-x-auto">

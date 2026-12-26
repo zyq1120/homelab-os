@@ -176,6 +176,7 @@ export function OverviewThroughputPanel({
               {tr("峰值 ↑ {0} / ↓ {1}", formatPeakMbps(maxUp), formatPeakMbps(maxDown))}
             </span>
           )}
+          {snap.sampledAt > 0 && <span className="whitespace-nowrap">{tr("采样 {0}", new Date(snap.sampledAt).toLocaleTimeString("zh-CN",{hour12:false}))}{snap.freshness !== "live" ? tr("（历史快照）") : ""}</span>}
           {chartSeries.span && <span className="whitespace-nowrap">{chartSeries.span}</span>}
         </div>
       </div>
@@ -270,7 +271,7 @@ export function OverviewWanSection({
             <span className="font-semibold text-[var(--u5-ink)]">{upPorts}/{snap.ports.length}</span>{" "}{tr("口")}
           </button>
           <button type="button" onClick={onOpenRadio} className="hover:text-[var(--u5-blue)]">
-            <span className="font-semibold text-[var(--u5-ink)]">{snap.apNodes.length}</span> AP
+            <span className="font-semibold text-[var(--u5-ink)]">{snap.apNodes.length}</span> {tr("直连 AP")}
           </button>
           <button type="button" onClick={onOpenClients} className="hover:text-[var(--u5-blue)]">
             <span className="font-semibold text-[var(--u5-ink)]">{onlineCount}</span>{" "}{tr("终端")}
