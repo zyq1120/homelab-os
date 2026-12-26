@@ -64,6 +64,70 @@ export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps)
 
   const hasSignal = !isWired && client.online && typeof client.signalDbm === "number" && client.signalDbm < 0;
 
+  // Downstream of the Ruijie gateway (192.168.110.0/24): the real chain
+  // goes through the ZTE Mesh APs and the Ruijie dual-WAN gateway, NOT
+  // straight to the R5C main router. Sub-AP → main AP → Ruijie → dual WAN;
+  // main AP → Ruijie → dual WAN; station → its AP → Ruijie → dual WAN.
+  const downstream =
+    (client.uplinkLabel ?? "").startsWith("锐捷下级") ||
+    client.uplinkNodeId === "ruijie" ||
+    (client.uplinkNodeId ?? "").startsWith("zte-") ||
+    (client.uplinkNodeId ?? "").endsWith("-self");
+  const isSubAp = (client.uplinkLabel ?? "").includes("Mesh 子 AP");
+  const isMainAp = (client.uplinkLabel ?? "").includes("Mesh 主 AP") || client.uplinkNodeId === "zte-e2633-ap-self";
+  const mainApNode = snap.apNodes.find((a) => a.id === "zte-e2633-ap");
+  const parentHost = (client.uplinkLabel ?? "").match(/主 AP ([\d.]+)/)?.[1] || mainApNode?.ip || "";
+  const ruijieNode = {
+    icon: (size: "sm" | "md") => <HardwareGlyph kind="ruijie-eg105g" size={size} />,
+    title: tr("锐捷 EG105G"),
+    sub: ["192.168.110.1"],
+    linkNext: tr("双 WAN 1:1"),
+    tone: "ok" as const,
+    linkTone: wanLinkTone,
+  };
+  const dualWanNode = {
+    icon: (size: "sm" | "md") => <IspCarrierLogo carrierId={snap.router?.ispCarrierId} size={size === "md" ? 40 : 30} />,
+    title: tr("双 WAN 出口"),
+    sub: [tr("移动 WAN + R5C 线路")],
+    tone: wanOffline ? ("bad" as const) : ("ok" as const),
+  };
+  const selfNode = {
+    icon: (size: "sm" | "md") => <HardwareGlyph kind={client.kind} size={size} />,
+    title: client.alias || client.name,
+    sub: [client.ip || "-", client.mac ?? ""],
+    airNext: !isWired && !isSubAp && !isMainAp,
+    linkNext: isSubAp ? tr("Mesh 回程") : isMainAp ? tr("有线接锐捷 LAN") : hop1Link,
+    tone: client.online ? ("ok" as const) : ("muted" as const),
+    linkTone: client.online ? ("ok" as const) : ("muted" as const),
+    linkClass: hasSignal ? wifiSignalTextClass(client.signalDbm) : undefined,
+  };
+  const downstreamNodes = downstream
+    ? [
+        selfNode,
+        ...(isSubAp
+          ? [{
+              icon: (size: "sm" | "md") => <HardwareGlyph kind="zte-e2633" size={size} />,
+              title: mainApNode?.name || tr("中兴 E2633 主 AP"),
+              sub: [parentHost],
+              linkNext: tr("有线接锐捷 LAN"),
+              tone: "ok" as const,
+              linkTone: "ok" as const,
+            }]
+          : !isMainAp && client.uplinkNodeId !== "ruijie"
+            ? [{
+                icon: (size: "sm" | "md") => <HardwareGlyph kind={matchedAp?.id === "zte-e2633-ap" ? "zte-e2633" : "mesh"} size={size} />,
+                title: matchedAp?.name || tr("中兴 AP（归属未知）"),
+                sub: [matchedAp?.ip || client.ssid || ""],
+                linkNext: matchedAp?.parentId ? tr("Mesh 回程") : tr("有线接锐捷 LAN"),
+                tone: (matchedAp?.online ?? true) ? ("ok" as const) : ("muted" as const),
+                linkTone: (matchedAp?.online ?? true) ? ("ok" as const) : ("muted" as const),
+              }]
+            : []),
+        ruijieNode,
+        dualWanNode,
+      ]
+    : null;
+
   const nodes: Array<{
     icon: (size: "sm" | "md") => React.ReactNode;
     title: string;
@@ -74,7 +138,7 @@ export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps)
     tone?: "ok" | "muted" | "bad";
     linkTone?: "ok" | "muted" | "bad";
     linkClass?: string;
-  }> = [
+  }> = downstreamNodes ?? [
     {
       icon: (size) => <HardwareGlyph kind={client.kind} size={size} />,
       title: client.alias || client.name,
