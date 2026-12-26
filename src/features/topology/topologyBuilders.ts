@@ -119,7 +119,7 @@ function computeTreeLayout(
   const anchorPositions: number[] = [];
 
   const hasWired = wiredDirect.length > 0 && !collapsed.gateway;
-  const wiredVisible = hasWired && !collapsed["router-wired"] ? wiredDirect : [];
+  const wiredVisible = hasWired ? wiredDirect : [];
   let wiredCenter = cursor;
   const wiredLeafPositions: number[] = [];
   if (hasWired) {
@@ -133,7 +133,7 @@ function computeTreeLayout(
   const directLayouts: BucketLayout[] = [];
   if (!collapsed.gateway && directBuckets.length > 0) {
     for (const g of directBuckets) {
-      const vis = collapsed[g.key] ? [] : g.clients;
+      const vis = g.clients;
       const blockSpan = (Math.max(1, vis.length) - 1) * metrics.pitch;
       const center = cursor + blockSpan / 2;
       directLayouts.push({
@@ -154,7 +154,7 @@ function computeTreeLayout(
       const bucketLayouts: BucketLayout[] = [];
       if (!collapsed[branch.ap.id] && branch.buckets.length > 0) {
         for (const g of branch.buckets) {
-          const vis = collapsed[g.key] ? [] : g.clients;
+          const vis = g.clients;
           const blockSpan = (Math.max(1, vis.length) - 1) * metrics.pitch;
           bucketLayouts.push({
             group: g,
@@ -175,42 +175,6 @@ function computeTreeLayout(
   }
 
   return { hasWired, wiredVisible, wiredCenter, wiredLeafPositions, directLayouts, apLayouts, anchorPositions, cursor };
-}
-
-function makeWiredNode(x: number, y: number, count: number, rxMbps?: number, txMbps?: number): TopoNode {
-  return {
-    id: "ssid-router-wired",
-    x,
-    y,
-    title: tr("有线直连 (ETH)"),
-    badge: tr("有线直连 (ETH)"),
-    badgeColor: "var(--u5-blue)",
-    badgeIcon: "wired",
-    kind: "ssid",
-    rxMbps,
-    txMbps,
-    online: true,
-    collapsibleKey: "router-wired",
-    collapsedCount: count,
-  };
-}
-
-function makeSsidNode(x: number, y: number, group: LivingBucketModel, online: boolean): TopoNode {
-  return {
-    id: `ssid-${group.key}`,
-    x,
-    y,
-    title: group.label,
-    badge: group.label,
-    badgeColor: group.color,
-    badgeIcon: group.icon,
-    kind: "ssid",
-    rxMbps: group.rxMbps,
-    txMbps: group.txMbps,
-    online,
-    collapsibleKey: group.key,
-    collapsedCount: group.clients.length,
-  };
 }
 
 function makeApNode(branch: ApBranchModel, x: number, y: number): TopoNode {
@@ -242,6 +206,8 @@ function makeClientNode(c: ClientDevice, x: number, y: number, withLinkSubtitle:
     txMbps: c.txMbps,
     online: c.online,
     clientId: c.id,
+    particle: true,
+    detail: [c.ip, c.mac, formatClientLinkTag(c)].filter(Boolean).join(" · "),
   };
 }
 
@@ -260,7 +226,6 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
   const outEdges: TopoEdge[] = [];
   const totalDown = snap.router.wan1DownMbps;
   const totalUp = snap.router.wan1UpMbps;
-  const { rxMbps: wiredDown, txMbps: wiredUp } = measuredRates(wiredDirect);
 
   const allWireless = [...livingGroups.flatMap((g) => g.clients), ...bedroomClients];
   const { apBranches, directBuckets } = partitionByApNodes(snap, allWireless, groupBy);
@@ -274,8 +239,8 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
     apBranches,
     collapsed,
     isVertical
-      ? { pitch: 148, ssidGap: 48, apGap: 64, wiredGap: 64, startCursor: 96 }
-      : { pitch: groupBy === "type" ? 106 : 94, ssidGap: ssidGapH, apGap: narrow ? 8 : 46, wiredGap: ssidGapH, startCursor: padH + 18 },
+      ? { pitch: 92, ssidGap: 36, apGap: 56, wiredGap: 48, startCursor: 64 }
+      : { pitch: 76, ssidGap: ssidGapH, apGap: narrow ? 8 : 40, wiredGap: ssidGapH, startCursor: padH + 18 },
   );
 
   const maxLevelEarly = Math.max(0, ...apBranches.map((b) => b.level));
@@ -350,13 +315,9 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
   const maxLevel = Math.max(0, ...apBranches.map((b) => b.level));
   const levelStep = isVertical ? 118 : 150;
   const apDepth = isVertical ? 374 : 555;
-  const directSsidDepth = isVertical ? 374 : hasAp ? 795 + maxLevel * levelStep : 590;
-  const apSsidDepth = (isVertical ? 540 : 795) + maxLevel * levelStep;
-  const directLeafDepth = isVertical ? 560 : hasAp ? 1075 + maxLevel * levelStep : 880;
-  const apLeafDepth = (isVertical ? 716 : 1075) + maxLevel * levelStep;
+  const directLeafDepth = isVertical ? 520 : hasAp ? 960 + maxLevel * levelStep : 760;
+  const apLeafDepth = (isVertical ? 640 : 960) + maxLevel * levelStep;
   const gwOut = isVertical ? 52 : 56;
-  const ssidIn = isVertical ? 26 : 84;
-  const ssidOut = isVertical ? 38 : 84;
 
   const appendLeaves = (
     parent: TopoNode,
@@ -370,25 +331,17 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
       const pos = pt(leafDepth, positions[idx]);
       const leaf = makeClientNode(c, pos.x, pos.y, withSubtitle);
       outNodes.push(leaf);
-      pushEdge(`${edgePrefix}${c.id}`, parent, leaf, ssidOut, 34, c.rxMbps, c.txMbps);
+      pushEdge(`${edgePrefix}${c.id}`, parent, leaf, parent.kind === "gateway" ? gwOut : 36, 16, c.rxMbps, c.txMbps);
     });
   };
 
   if (!collapsed.gateway) {
     if (layout.hasWired) {
-      const wp = pt(directSsidDepth, layout.wiredCenter);
-      const wiredNode = makeWiredNode(wp.x, wp.y, wiredDirect.length, wiredDown, wiredUp);
-      outNodes.push(wiredNode);
-      pushEdge(isVertical ? "e-gw-wired-v" : "e-gw-wired", gw, wiredNode, gwOut, ssidIn, wiredDown, wiredUp);
-      appendLeaves(wiredNode, layout.wiredVisible, layout.wiredLeafPositions, directLeafDepth, isVertical ? "e-wv-" : "e-w-", false);
+      appendLeaves(gw, layout.wiredVisible, layout.wiredLeafPositions, directLeafDepth, isVertical ? "e-wv-" : "e-w-", true);
     }
 
     for (const dl of layout.directLayouts) {
-      const sp = pt(directSsidDepth, dl.center);
-      const ssidNode = makeSsidNode(sp.x, sp.y, dl.group, true);
-      outNodes.push(ssidNode);
-      pushEdge(`e-gw-${dl.group.key}`, gw, ssidNode, gwOut, ssidIn, dl.group.rxMbps, dl.group.txMbps);
-      appendLeaves(ssidNode, dl.visibleClients, dl.leafPositions, directLeafDepth, isVertical ? "e-dv-" : "e-d-", groupBy === "type");
+      appendLeaves(gw, dl.visibleClients, dl.leafPositions, directLeafDepth, isVertical ? "e-dv-" : "e-d-", true);
     }
 
     for (const { branch, center, bucketLayouts } of layout.apLayouts) {
@@ -440,19 +393,7 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
           Boolean(branch.ap.parentId));
       }
       for (const sl of bucketLayouts) {
-        const sp = pt(apSsidDepth, sl.center);
-        const ssidNode = makeSsidNode(sp.x, sp.y, sl.group, branch.ap.online);
-        outNodes.push(ssidNode);
-        pushEdge(
-          `e-ap-${branch.ap.id}-${sl.group.key}`,
-          apNode,
-          ssidNode,
-          isVertical ? 54 : 36,
-          isVertical ? 28 : 84,
-          sl.group.rxMbps,
-          sl.group.txMbps,
-        );
-        appendLeaves(ssidNode, sl.visibleClients, sl.leafPositions, apLeafDepth, "e-s-", groupBy === "type");
+        appendLeaves(apNode, sl.visibleClients, sl.leafPositions, apLeafDepth, "e-s-", true);
       }
     }
   }

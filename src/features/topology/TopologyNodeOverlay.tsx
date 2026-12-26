@@ -143,6 +143,16 @@ export function TopologyNodeOverlay({
                   clickable ? "cursor-pointer hover:scale-105" : "cursor-default"
                 }`}
               >
+                {node.particle ? (
+                  <span className="relative grid size-8 place-items-center rounded-full border border-[var(--u5-blue)]/40 bg-[var(--u5-surface)] shadow-[0_0_0_4px_color-mix(in_srgb,var(--u5-blue)_10%,transparent)]" title={node.detail}>
+                    <span className={`size-2.5 rounded-full ${node.online ? "bg-[var(--u5-blue)]" : "bg-[var(--u5-offline)]"}`} />
+                    <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-lg border border-[var(--u5-hairline)] bg-[var(--u5-surface)] px-2.5 py-1.5 text-left text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-2)] shadow-lg group-hover:block">
+                      <b className="block text-[var(--u5-ink)]">{node.title}</b>
+                      {node.detail}
+                      <span className="block u5-mono">↑{rateLabel(node.txMbps, narrow)} ↓{rateLabel(node.rxMbps, narrow)}</span>
+                    </span>
+                  </span>
+                ) : (
                 <TopologyNodeGlyph
                   kind={node.kind}
                   carrierId={node.carrierId}
@@ -156,8 +166,9 @@ export function TopologyNodeOverlay({
                   badgeIcon={node.badgeIcon}
                   count={node.collapsedCount}
                 />
+                )}
                 {!isSsidNode && (
-                  <span className="mt-1 max-w-[108px] md:max-w-[144px] truncate whitespace-nowrap text-[length:var(--u5-fs-sm)] font-semibold text-[var(--u5-ink)] group-hover:text-[var(--u5-blue)]">
+                  <span className="mt-1 max-w-[84px] md:max-w-[96px] truncate whitespace-nowrap text-[length:var(--u5-fs-sm)] font-semibold text-[var(--u5-ink)] group-hover:text-[var(--u5-blue)]">
                     {narrow ? node.title.replace("Internet (WAN)", "WAN") : node.title}
                     <span className={`ml-1 inline-block h-1.5 w-1.5 rounded-full align-middle ${node.online ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-offline)]"}`} />
                   </span>
@@ -167,7 +178,7 @@ export function TopologyNodeOverlay({
                     {node.subtitle}
                   </span>
                 )}
-                {node.kind !== "isp" && (
+                {node.kind !== "isp" && !node.particle && (
                   <div className="mt-0.5 flex items-center gap-1 md:gap-1.5 whitespace-nowrap u5-mono text-[length:var(--u5-fs-xs)]">
                     <span className={isIdle ? "text-[var(--u5-ink-3)]/60" : "text-[var(--rate-up)]"}>
                       ↑{rateLabel(node.txMbps, narrow)}

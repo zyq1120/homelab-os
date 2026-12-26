@@ -49,6 +49,8 @@ export interface TopoNode {
   clientId?: string;
   collapsibleKey?: string;
   collapsedCount?: number;
+  particle?: boolean;
+  detail?: string;
 }
 
 export interface TopoEdge {
