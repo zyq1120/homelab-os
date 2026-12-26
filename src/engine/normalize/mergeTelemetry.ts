@@ -526,6 +526,10 @@ export function mergeLiveTelemetry(
     base.tailscale,
     {
       online: Boolean(tailscaleRaw?.online),
+      ip: typeof tailscaleRaw?.ip === "string" ? tailscaleRaw.ip : undefined,
+      advertisedRoutes: Array.isArray(tailscaleRaw?.advertisedRoutes)
+        ? tailscaleRaw.advertisedRoutes.filter((r: unknown): r is string => typeof r === "string")
+        : undefined,
       version: cleanTailscaleVersion,
       subnet: typeof tailscaleRaw?.subnet === "string" ? tailscaleRaw.subnet : "",
       peersOnline: finiteNum(tailscaleRaw?.peersOnline),

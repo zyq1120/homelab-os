@@ -283,6 +283,10 @@ type TailscaleTelemetry struct {
 	Version     string `json:"version"`
 	DirectPeers int    `json:"directPeers"`
 	RelayPeers  int    `json:"relayPeers"`
+	// AdvertisedRoutes are the subnet routes this node advertises
+	// (Self.AllowedIPs minus its own host routes); empty when the node
+	// is not a subnet router.
+	AdvertisedRoutes []string `json:"advertisedRoutes,omitempty"`
 }
 
 type HostServiceTelemetry struct {

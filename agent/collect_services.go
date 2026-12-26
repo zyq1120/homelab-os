@@ -26,6 +26,7 @@ func readTailscaleLive() TailscaleTelemetry {
 		BackendState string `json:"BackendState"`
 		Self         struct {
 			TailscaleIPs []string `json:"TailscaleIPs"`
+			AllowedIPs   []string `json:"AllowedIPs"`
 		} `json:"Self"`
 		Peer map[string]struct {
 			Online  bool   `json:"Online"`
@@ -39,6 +40,12 @@ func readTailscaleLive() TailscaleTelemetry {
 	out.Online = parsed.BackendState == "Running"
 	if len(parsed.Self.TailscaleIPs) > 0 {
 		out.IP = parsed.Self.TailscaleIPs[0]
+	}
+	for _, cidr := range parsed.Self.AllowedIPs {
+		if strings.HasSuffix(cidr, "/32") || strings.HasSuffix(cidr, "/128") {
+			continue // own host route, not an advertised subnet
+		}
+		out.AdvertisedRoutes = append(out.AdvertisedRoutes, cidr)
 	}
 	for _, p := range parsed.Peer {
 		if !p.Online {

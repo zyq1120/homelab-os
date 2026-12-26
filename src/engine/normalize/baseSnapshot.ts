@@ -351,6 +351,7 @@ export interface LiveTelemetryPayload {
   tailscale?: {
     online: boolean;
     ip?: string;
+    advertisedRoutes?: string[];
     subnet?: string;
     version?: string;
     peersOnline?: number;

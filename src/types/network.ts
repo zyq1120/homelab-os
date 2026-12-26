@@ -570,6 +570,8 @@ export interface NetworkSnapshot {
   };
   tailscale: {
     online: boolean;
+    ip?: string;
+    advertisedRoutes?: string[];
     version: string;
     subnet: string;
     peersOnline?: number;
