@@ -102,6 +102,7 @@ var auditedWrites = map[string][2]string{
 	"/api/v1/recovery":                     {"配置变更恢复操作", "warn"},
 	"/api/v1/auth/password":                {"修改管理密码", "notice"},
 	"/api/v1/ruijie/route-r5c":             {"锐捷策略路由变更（走 R5C 网络）", "notice"},
+	"/api/v1/ruijie/route-r5c-group":       {"锐捷策略组批量变更（走 R5C 网络）", "notice"},
 }
 
 type statusRecorder struct {

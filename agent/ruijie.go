@@ -502,6 +502,54 @@ func (h ruijieRoutes) register(mux *http.ServeMux) {
 		}
 		writeJSON(w, map[string]any{"ok": true, "routeViaR5c": req.Enable})
 	})
+	// Policy groups: one click pins a whole class of downstream
+	// terminals (IoT / cameras / phones / ...) to the R5C line or
+	// back to the Ruijie default exit. Same HL_R5C_* rules as the
+	// per-device toggle, applied in one eWeb session and verified
+	// by read-back; devices already in the target state are skipped.
+	mux.HandleFunc("/api/v1/ruijie/route-r5c-group", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+			return
+		}
+		var req struct {
+			Group   string `json:"group"`
+			Enable  bool   `json:"enable"`
+			Devices []struct {
+				MAC string `json:"mac"`
+				IP  string `json:"ip"`
+			} `json:"devices"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Devices) == 0 || len(req.Devices) > 64 {
+			writeAPIError(w, http.StatusBadRequest, "bad_request", "需要 group、enable、devices（1-64 台）")
+			return
+		}
+		devices := make([]routeGroupDevice, 0, len(req.Devices))
+		seen := map[string]bool{}
+		for _, d := range req.Devices {
+			mac := strings.TrimSpace(d.MAC)
+			ip := strings.TrimSpace(d.IP)
+			if mac == "" || ip == "" {
+				writeAPIError(w, http.StatusBadRequest, "bad_request", "devices 每台需要 mac、ip")
+				return
+			}
+			if key := strings.ToUpper(mac); !seen[key] {
+				seen[key] = true
+				devices = append(devices, routeGroupDevice{MAC: mac, IP: ip})
+			}
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+		defer cancel()
+		res, err := h.a.setRouteViaR5CGroup(ctx, devices, req.Enable)
+		if err != nil {
+			writeAPIError(w, http.StatusBadGateway, "ruijie_failed", err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{
+			"ok": true, "group": req.Group, "routeViaR5c": req.Enable,
+			"total": res.Total, "applied": res.Applied, "skipped": res.Skipped,
+		})
+	})
 }
 
 func isRuijieIPName(name string) bool {
@@ -529,13 +577,13 @@ func isRuijieIPName(name string) bool {
 // static binding for the MAC so the pinned IP cannot drift.
 
 type ruijiePolicy struct {
-	Name      string `json:"name"`
-	Enable    string `json:"enable"`
-	SIP       string `json:"sip"`
-	SIPRange  string `json:"sipRange,omitempty"`
-	DIP       string `json:"dip"`
-	Proto     string `json:"proto"`
-	Intf      string `json:"intf"`
+	Name       string `json:"name"`
+	Enable     string `json:"enable"`
+	SIP        string `json:"sip"`
+	SIPRange   string `json:"sipRange,omitempty"`
+	DIP        string `json:"dip"`
+	Proto      string `json:"proto"`
+	Intf       string `json:"intf"`
 	IntfSwitch string `json:"intf_switch,omitempty"`
 }
 
@@ -644,4 +692,131 @@ func (a *Agent) setRouteViaR5C(ctx context.Context, mac, ip string, enable bool)
 		return fmt.Errorf("策略路由回读不一致：期望 enable=%v，实际存在=%v", enable, found)
 	}
 	return nil
+}
+
+type routeGroupDevice struct {
+	MAC string
+	IP  string
+}
+
+type routeGroupResult struct {
+	Total   int
+	Applied int
+	Skipped int
+}
+
+// planRouteGroup splits devices into those needing a change and those
+// already in the target state, given the rule names currently enabled.
+func planRouteGroup(devices []routeGroupDevice, enabledNames map[string]bool, enable bool) (todo, skipped []routeGroupDevice) {
+	for _, d := range devices {
+		if enabledNames[routeViaR5CName(d.MAC)] == enable {
+			skipped = append(skipped, d)
+		} else {
+			todo = append(todo, d)
+		}
+	}
+	return todo, skipped
+}
+
+// setRouteViaR5CGroup applies the per-device HL_R5C_* policy to a
+// whole group in one eWeb session: DHCP static bindings and policy
+// rules are added/deleted as lists, then the policy list is read back
+// and every device's state must match the requested one.
+func (a *Agent) setRouteViaR5CGroup(ctx context.Context, devices []routeGroupDevice, enable bool) (routeGroupResult, error) {
+	res := routeGroupResult{Total: len(devices)}
+	base, passFile, configured := a.ruijieConfig()
+	if !configured {
+		return res, errors.New("未配置锐捷管理密码文件")
+	}
+	c := ruijieGlobal
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.base != base || c.passFile != passFile {
+		c.base, c.passFile, c.sid, c.cached = base, passFile, "", nil
+	}
+	if c.sid == "" {
+		if err := c.loginLocked(ctx); err != nil {
+			return res, err
+		}
+	}
+	call := func(modules []map[string]any) ([]json.RawMessage, error) {
+		data, err := c.cmdArrLocked(ctx, modules)
+		if errors.Is(err, errRuijieAuth) {
+			if err := c.loginLocked(ctx); err != nil {
+				return nil, err
+			}
+			data, err = c.cmdArrLocked(ctx, modules)
+		}
+		return data, err
+	}
+	readPolicies := func() (map[string]bool, error) {
+		data, err := call([]map[string]any{
+			{"method": "devSta.get", "params": map[string]any{"module": "policy_route", "data": map[string]any{}}},
+		})
+		if err != nil {
+			return nil, err
+		}
+		enabled := map[string]bool{}
+		if len(data) > 0 {
+			for _, p := range parseRuijiePolicies(data[0]) {
+				if p.Enable == "on" {
+					enabled[p.Name] = true
+				}
+			}
+		}
+		return enabled, nil
+	}
+	before, err := readPolicies()
+	if err != nil {
+		return res, err
+	}
+	todo, skipped := planRouteGroup(devices, before, enable)
+	res.Skipped = len(skipped)
+	if len(todo) > 0 {
+		if enable {
+			bindings := make([]map[string]any, 0, len(todo))
+			rules := make([]map[string]any, 0, len(todo))
+			for _, d := range todo {
+				bindings = append(bindings, map[string]any{"macaddr": strings.ToLower(d.MAC), "ipaddr": d.IP})
+				rules = append(rules, map[string]any{"name": routeViaR5CName(d.MAC), "enable": "on",
+					"sip": "udef_src", "sipRange": d.IP, "dip": "all", "proto": "ip",
+					"intf": "wan1", "intf_switch": "true"})
+			}
+			if _, err := call([]map[string]any{
+				{"method": "devConfig.add", "params": map[string]any{"module": "dhcp_static",
+					"data": map[string]any{"list": bindings}}},
+			}); err != nil {
+				return res, err
+			}
+			if _, err := call([]map[string]any{
+				{"method": "devConfig.add", "params": map[string]any{"module": "policy_route",
+					"data": map[string]any{"list": rules}}},
+			}); err != nil {
+				return res, err
+			}
+		} else {
+			names := make([]string, 0, len(todo))
+			for _, d := range todo {
+				names = append(names, routeViaR5CName(d.MAC))
+			}
+			if _, err := call([]map[string]any{
+				{"method": "devConfig.del", "params": map[string]any{"module": "policy_route",
+					"data": map[string]any{"rulename": names}}},
+			}); err != nil {
+				return res, err
+			}
+		}
+	}
+	after, err := readPolicies()
+	if err != nil {
+		return res, err
+	}
+	c.cached = nil
+	for _, d := range devices {
+		if after[routeViaR5CName(d.MAC)] != enable {
+			return res, fmt.Errorf("策略组回读不一致：%s 期望 enable=%v", d.MAC, enable)
+		}
+	}
+	res.Applied = len(todo)
+	return res, nil
 }

@@ -95,3 +95,20 @@ func TestRouteViaR5C(t *testing.T) {
 		t.Fatalf("terminals = %+v", st.Terminals)
 	}
 }
+
+func TestPlanRouteGroup(t *testing.T) {
+	devices := []routeGroupDevice{
+		{MAC: "aa:bb:cc:00:00:01", IP: "192.0.2.1"},
+		{MAC: "aa:bb:cc:00:00:02", IP: "192.0.2.2"},
+		{MAC: "aa:bb:cc:00:00:03", IP: "192.0.2.3"},
+	}
+	enabled := map[string]bool{routeViaR5CName(devices[0].MAC): true}
+	todo, skipped := planRouteGroup(devices, enabled, true)
+	if len(todo) != 2 || len(skipped) != 1 || skipped[0].MAC != devices[0].MAC {
+		t.Fatalf("enable plan todo=%v skipped=%v", todo, skipped)
+	}
+	todo, skipped = planRouteGroup(devices, enabled, false)
+	if len(todo) != 1 || len(skipped) != 2 || todo[0].MAC != devices[0].MAC {
+		t.Fatalf("disable plan todo=%v skipped=%v", todo, skipped)
+	}
+}
