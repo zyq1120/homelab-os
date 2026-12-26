@@ -2,7 +2,7 @@ import { tr } from "../../i18n/index.ts";
 import React from "react";
 import { wifiSignalTextClass } from "../../lib/signalTone";
 import type { ClientDevice, NetworkSnapshot } from "../../types/network";
-import { HardwareGlyph } from "../HardwareGlyph";
+import { HardwareGlyph, clientGlyphKind, zteApGlyphKind } from "../HardwareGlyph";
 import { IspCarrierLogo } from "../IspCarrierLogo";
 import { carrierHopMs, fmtHop } from "../../features/clients/LatencyTest";
 
@@ -92,7 +92,7 @@ export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps)
     tone: wanOffline ? ("bad" as const) : ("ok" as const),
   };
   const selfNode = {
-    icon: (size: "sm" | "md") => <HardwareGlyph kind={client.kind} size={size} />,
+    icon: (size: "sm" | "md") => <HardwareGlyph kind={clientGlyphKind(client)} size={size} />,
     title: client.alias || client.name,
     sub: [client.ip || "-", client.mac ?? ""],
     airNext: !isWired && !isSubAp && !isMainAp,
@@ -115,7 +115,7 @@ export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps)
             }]
           : !isMainAp && client.uplinkNodeId !== "ruijie"
             ? [{
-                icon: (size: "sm" | "md") => <HardwareGlyph kind={matchedAp?.id === "zte-e2633-ap" ? "zte-e2633" : "mesh"} size={size} />,
+                icon: (size: "sm" | "md") => <HardwareGlyph kind={zteApGlyphKind(`${matchedAp?.name ?? ""} ${matchedAp?.model ?? ""}`) ?? (matchedAp?.id === "zte-e2633-ap" ? "zte-e2633" : "mesh")} size={size} />,
                 title: matchedAp?.name || tr("中兴 AP（归属未知）"),
                 sub: [matchedAp?.ip || client.ssid || ""],
                 linkNext: matchedAp?.parentId ? tr("Mesh 回程") : tr("有线接锐捷 LAN"),
@@ -140,7 +140,7 @@ export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps)
     linkClass?: string;
   }> = downstreamNodes ?? [
     {
-      icon: (size) => <HardwareGlyph kind={client.kind} size={size} />,
+      icon: (size) => <HardwareGlyph kind={clientGlyphKind(client)} size={size} />,
       title: client.alias || client.name,
       sub: [client.ip || "-", client.mac ?? ""],
       airNext: !isWired,

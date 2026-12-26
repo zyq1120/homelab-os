@@ -22,7 +22,8 @@ import { ClientDetailDesktopShell } from "./ClientDetailDesktopShell";
 import { HostServicesCard } from "../../components/services/HostServicesCard";
 import { formatBandLabel, formatPolicyLabel } from "./useClientsHistory";
 import type { AuditWindow } from "./useClientLogs";
-import { useRuijieStatus } from "./ruijie";
+import { useRuijieStatus, type RuijieTerminal } from "./ruijie";
+import { HardwareGlyph, clientGlyphKind } from "../../components/HardwareGlyph";
 
 // Router-class devices (Ruijie gateway, Mesh main/sub APs) carry far
 // more measurable state than ordinary terminals: role, radios, station
@@ -38,7 +39,162 @@ function SignalBar({ rssi }: { rssi: number | null }) {
   );
 }
 
-function RouterInfoSection({ client }: { client: ClientDevice }) {
+
+// Ruijie EG105G-V2 gateway detail: large front-panel model with all five
+// physical ports annotated from measured data. WAN/WAN1 rates come from
+// eWeb flow interface_info; LAN1/LAN2 peers and aggregate rates come from
+// the eWeb terminal list port field (LAN1 = R5C collection NIC, LAN2 =
+// ZTE Mesh main AP with every downstream terminal behind it). eWeb has no
+// port-status API, so negotiated speed is only shown where the R5C side
+// measures it, and an empty LAN port is "no terminals / status unknown",
+// never invented as down.
+function RuijieGatewaySection({ client, snap }: { client: ClientDevice; snap: NetworkSnapshot }) {
+  const { terminals, meshAps, wans } = useRuijieStatus();
+  const wan = wans.find((w) => w.id === "wan");
+  const wan1 = wans.find((w) => w.id === "wan1");
+  const byPort = (port: string) => terminals.filter((t) => (t.port || "").toUpperCase() === port);
+  const lan1 = byPort("LAN1");
+  const lan2 = byPort("LAN2");
+  const lan3 = byPort("LAN3");
+  const agg = (list: RuijieTerminal[]) => ({
+    up: list.reduce((a, t) => a + t.upBps, 0) / 1e6,
+    down: list.reduce((a, t) => a + t.downBps, 0) / 1e6,
+  });
+  const mainApHost = meshAps[0]?.parentHost || terminals.find((t) => t.apHost)?.apHost || "";
+  const subAps = meshAps.length;
+  const downstream = terminals.filter((t) => !t.name.toLowerCase().includes("istoreos")).length;
+  // Negotiated speed measured on the R5C side of the cable.
+  const r5cSpeedFor = (peerIp: string) => {
+    const subnet = peerIp.split(".").slice(0, 3).join(".");
+    const port = snap.ports.find((pt) => (pt.ipv4 ?? []).some((ip) => ip === peerIp || ip.startsWith(subnet + ".")));
+    return port && port.speedMbps > 0 ? `${port.speedMbps >= 1000 ? `${port.speedMbps / 1000}G` : `${port.speedMbps}M`} ${tr("协商")}` : "";
+  };
+  const ports: Array<{
+    id: string; role: string; tone: string; peer: string; detail: string;
+    up?: number; down?: number; negotiated?: string; active: boolean;
+  }> = [
+    {
+      id: "WAN", role: tr("移动 WAN"), tone: "var(--u5-blue)",
+      peer: tr("移动宽带 PPPoE"), detail: tr("双 WAN 负载均衡 1:1 · IP 未采集"),
+      up: wan ? wan.upBps / 1e6 : undefined, down: wan ? wan.downBps / 1e6 : undefined,
+      active: Boolean(wan),
+    },
+    {
+      id: "WAN1", role: tr("经 R5C 线路"), tone: "var(--u5-blue)",
+      peer: tr("R5C 主路由 LAN"), detail: client.ip || "—",
+      up: wan1 ? wan1.upBps / 1e6 : undefined, down: wan1 ? wan1.downBps / 1e6 : undefined,
+      negotiated: r5cSpeedFor(client.ip), active: Boolean(wan1),
+    },
+    {
+      id: "LAN1", role: tr("采集口"), tone: "var(--u5-ok)",
+      peer: lan1.length ? tr("R5C USB 网卡 eth2") : tr("无终端"),
+      detail: lan1.map((t) => t.ip).join(" / ") || "—",
+      ...agg(lan1), negotiated: lan1[0] ? r5cSpeedFor(lan1[0].ip) : "", active: lan1.length > 0,
+    },
+    {
+      id: "LAN2", role: tr("下级网络"), tone: "var(--u5-ok)",
+      peer: mainApHost ? `${tr("中兴 Mesh 主 AP")} ${mainApHost}` : tr("下级终端"),
+      detail: `${lan2.length} ${tr("台终端")}${subAps ? ` · ${tr("子 AP")} ${subAps} ${tr("台")}` : ""}`,
+      ...agg(lan2), active: lan2.length > 0,
+    },
+    {
+      id: "LAN3", role: tr("空闲口"), tone: "var(--u5-ink-3)",
+      peer: lan3.length ? `${lan3.length} ${tr("台终端")}` : tr("无终端"),
+      detail: tr("eWeb 无端口状态，链路未知"),
+      ...(lan3.length ? agg(lan3) : {}), active: lan3.length > 0,
+    },
+  ];
+  const metrics = [
+    { label: tr("下挂终端"), value: downstream ? `${downstream} ${tr("台")}` : "—" },
+    { label: tr("移动 WAN"), value: wan ? `↓ ${fmtCompactRate(wan.downBps / 1e6)}` : "—", sub: wan ? `↑ ${fmtCompactRate(wan.upBps / 1e6)}` : undefined },
+    { label: "WAN1", value: wan1 ? `↓ ${fmtCompactRate(wan1.downBps / 1e6)}` : "—", sub: wan1 ? `↑ ${fmtCompactRate(wan1.upBps / 1e6)}` : undefined },
+    { label: tr("负载均衡"), value: "1 : 1", sub: tr("源 IP 分流") },
+  ];
+  const groups: Array<{ title: string; rows: Array<[string, string]> }> = [
+    { title: tr("身份"), rows: [
+      [tr("型号"), "EG105G-V2"],
+      ["LAN " + tr("网关"), "192.168.110.1"],
+      ["WAN1 IP", client.ip || "—"],
+      ["MAC " + tr("地址"), client.mac || "—"],
+      [tr("在线状态"), client.online ? tr("在线") : tr("离线")],
+    ]},
+    { title: tr("链路"), rows: [
+      [tr("双 WAN"), tr("移动 PPPoE + 经 R5C，均衡 1:1")],
+      [tr("下级网段"), "192.168.110.0/24"],
+      [tr("Mesh AP"), mainApHost ? `${tr("主 AP")} ${mainApHost}${subAps ? ` + ${tr("子 AP")} ${subAps}` : ""}` : "—"],
+      [tr("数据来源"), tr("本地 eWeb 自动登录采集（非 SSH）")],
+    ]},
+  ];
+  return (
+    <section className="u5-m-card flex flex-col gap-4 p-4 md:border md:border-[var(--u5-hairline)] md:shadow-none">
+      <div className="flex items-center justify-between text-[length:var(--u5-fs-md)]">
+        <span className="font-semibold text-[var(--u5-ink)]">{tr("路由器详情")}</span>
+        <span className="u5-badge bg-[var(--u5-blue-soft)] text-[var(--u5-blue)]">{tr("双 WAN 网关")}</span>
+      </div>
+
+      {/* EG105G-V2 front panel: five gigabit ports, LED lit when measured active */}
+      <div className="flex flex-col items-center gap-3 rounded-[12px] bg-[var(--u5-subtle)] px-4 py-5">
+        <HardwareGlyph kind="ruijie-eg105g" size="lg" />
+        <div className="grid w-full max-w-[720px] grid-cols-5 gap-2">
+          {ports.map((pt) => (
+            <div key={pt.id} className="flex flex-col items-center gap-1">
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: pt.active ? "var(--u5-ok)" : "var(--u5-offline)" }} />
+              <span className="u5-mono text-[length:var(--u5-fs-sm)] font-semibold" style={{ color: pt.tone }}>{pt.id}</span>
+              <span className="text-center text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{pt.role}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[8px] bg-[var(--u5-hairline)] md:grid-cols-4">
+        {metrics.map((m) => (
+          <div key={m.label} className="flex flex-col items-center gap-1 bg-[var(--u5-subtle)] px-3 py-3 text-center">
+            <span className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{m.label}</span>
+            <span className="u5-mono text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">{m.value}</span>
+            {m.sub && <span className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{m.sub}</span>}
+          </div>
+        ))}
+      </div>
+
+      <div className="divide-y divide-[var(--u5-hairline)]">
+        {ports.map((pt) => (
+          <div key={pt.id} className="flex min-h-[52px] flex-wrap items-center gap-x-4 gap-y-1 py-2">
+            <span className="flex w-[76px] shrink-0 items-center gap-2">
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: pt.active ? "var(--u5-ok)" : "var(--u5-offline)" }} />
+              <span className="u5-mono font-semibold" style={{ color: pt.tone }}>{pt.id}</span>
+            </span>
+            <span className="flex min-w-[180px] flex-1 flex-col">
+              <span className="text-[length:var(--u5-fs-base)] text-[var(--u5-ink)]">{pt.peer}</span>
+              <span className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{pt.detail}{pt.negotiated ? ` · ${pt.negotiated}` : ""}</span>
+            </span>
+            <span className="u5-mono shrink-0 text-right text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-2)]">
+              {pt.up != null && pt.down != null ? <>↑ {fmtCompactRate(pt.up)}<br />↓ {fmtCompactRate(pt.down)}</> : "—"}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-x-8 gap-y-4 md:grid-cols-2">
+        {groups.map((g) => (
+          <div key={g.title} className="min-w-0">
+            <div className="mb-1 text-[length:var(--u5-fs-sm)] font-medium text-[var(--u5-ink-2)]">{g.title}</div>
+            <div className="divide-y divide-[var(--u5-hairline)]">
+              {g.rows.map(([k, v]) => (
+                <div key={k} className="flex min-h-[32px] items-center justify-between gap-3 text-[length:var(--u5-fs-base)]">
+                  <span className="shrink-0 text-[var(--u5-ink-3)]">{k}</span>
+                  <span className="u5-mono min-w-0 truncate text-right text-[var(--u5-ink)]" title={v}>{v}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function RouterInfoSection({ client, snap }: { client: ClientDevice; snap: NetworkSnapshot }) {
+  if (clientGlyphKind(client) === "ruijie-eg105g") return <RuijieGatewaySection client={client} snap={snap} />;
   const { terminals, meshAps, wans } = useRuijieStatus();
   if (client.kind !== "router-ap" && client.kind !== "mesh-ap") return null;
   const meshSelf = meshAps.find(
@@ -629,7 +785,7 @@ export function ClientDetailView({
           <div className="flex flex-col gap-3 lg:gap-4">
             <ClientPathStrip client={client} snap={snap} compact={compact} />
 
-            <RouterInfoSection client={client} />
+            <RouterInfoSection client={client} snap={snap} />
 
             <section
               aria-busy={seriesWindow !== tpWindow}
