@@ -77,7 +77,7 @@ export function HardwarePortsSection({
 
       <div className="flex w-full items-center justify-center rounded-[var(--u5-r-panel)] bg-[var(--u5-subtle)] py-3">
         <div className="flex flex-col items-center gap-2">
-          <R5CChassis size={380} ports={ports} interactive selectedPort={activePort?.id} onSelectPort={onSelectPort} />
+          <R5CChassis size={320} ports={ports} interactive selectedPort={activePort?.id} onSelectPort={onSelectPort} />
           <div className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{tr("USB-C 电源 · HDMI · USB 3.0 · microSD")}</div>
         </div>
       </div>
