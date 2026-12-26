@@ -144,8 +144,8 @@ export function TopologyNodeOverlay({
                 }`}
               >
                 {node.particle ? (
-                  <span className="relative grid size-8 place-items-center rounded-full border border-[var(--u5-blue)]/40 bg-[var(--u5-surface)] shadow-[0_0_0_4px_color-mix(in_srgb,var(--u5-blue)_10%,transparent)]" title={node.detail}>
-                    <span className={`size-2.5 rounded-full ${node.online ? "bg-[var(--u5-blue)]" : "bg-[var(--u5-offline)]"}`} />
+                  <span className="relative grid size-11 place-items-center rounded-full border border-[var(--u5-blue)]/40 bg-[var(--u5-surface)] shadow-[0_0_0_4px_color-mix(in_srgb,var(--u5-blue)_10%,transparent)]" title={node.detail}>
+                    <UnifiedHardwareGlyph kind={node.kind === "ssid" ? "ap" : node.kind} size="xs" />
                     <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-lg border border-[var(--u5-hairline)] bg-[var(--u5-surface)] px-2.5 py-1.5 text-left text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-2)] shadow-lg group-hover:block">
                       <b className="block text-[var(--u5-ink)]">{node.title}</b>
                       {node.detail}
