@@ -22,6 +22,87 @@ import { ClientDetailDesktopShell } from "./ClientDetailDesktopShell";
 import { HostServicesCard } from "../../components/services/HostServicesCard";
 import { formatBandLabel, formatPolicyLabel } from "./useClientsHistory";
 import type { AuditWindow } from "./useClientLogs";
+import { useRuijieStatus } from "./ruijie";
+
+// Router-class devices (Ruijie gateway, Mesh main/sub APs) carry far
+// more measurable state than ordinary terminals: role, radios, station
+// counts per band, signal quality, backhaul and downstream list. Show
+// everything already collected; ordinary terminals keep the compact
+// archive rows below. Missing measurements render as —, never invented.
+function RouterInfoSection({ client }: { client: ClientDevice }) {
+  const { terminals, meshAps, wans } = useRuijieStatus();
+  if (client.kind !== "router-ap" && client.kind !== "mesh-ap") return null;
+  const meshSelf = meshAps.find(
+    (m) => m.host === client.ip || (m.mac && client.mac && m.mac.toLowerCase() === client.mac.toLowerCase()),
+  );
+  const stations = terminals.filter((t) => t.apHost === client.ip);
+  const isMainAp = !meshSelf && stations.length > 0;
+  const role = meshSelf ? "Mesh 子 AP" : isMainAp ? "Mesh 主 AP" : "路由器 / AP";
+  const band24 = stations.filter((t) => t.band === "2.4g");
+  const band5 = stations.filter((t) => t.band === "5g");
+  const rssis = stations.map((t) => Number(t.rssi)).filter((v) => v < 0);
+  const avgRssi = rssis.length ? Math.round(rssis.reduce((a, b) => a + b, 0) / rssis.length) : null;
+  const ssids = [...new Set(stations.map((t) => t.ssid).filter(Boolean))];
+  const rows: Array<[string, string]> = [
+    [tr("设备角色"), role],
+    [tr("型号"), meshSelf?.model || client.model || client.name || "—"],
+    [tr("IP 地址"), client.ip || "—"],
+    [tr("MAC 地址"), client.mac || meshSelf?.mac || "—"],
+    [tr("在线状态"), client.online ? tr("在线") : tr("离线")],
+    [tr("上联"), meshSelf ? `${tr("主 AP")} ${meshSelf.parentHost}` : client.uplinkLabel || "—"],
+    [tr("回程"), meshSelf ? "Mesh（有线千兆）" : isMainAp ? tr("有线接锐捷 LAN") : "—"],
+    [tr("发射 SSID"), ssids.join(" / ") || client.ssid || "—"],
+    [tr("下挂终端"), stations.length ? `${stations.length} ${tr("台")}` : "—"],
+    [tr("2.4G 终端"), stations.length ? `${band24.length} ${tr("台")}` : "—"],
+    [tr("5G 终端"), stations.length ? `${band5.length} ${tr("台")}` : "—"],
+    [tr("平均信号"), avgRssi != null ? `${avgRssi} dBm` : "—"],
+    [tr("实时上行"), fmtCompactRate(client.txMbps)],
+    [tr("实时下行"), fmtCompactRate(client.rxMbps)],
+    ...(wans.length
+      ? wans.map((w): [string, string] => [
+          `${tr("锐捷")} ${w.label}`,
+          `↑ ${fmtCompactRate(w.upBps / 1e6)} ↓ ${fmtCompactRate(w.downBps / 1e6)}`,
+        ])
+      : []),
+    [tr("数据来源"), meshSelf?.source || "Mesh 拓扑 / Telnet 采集"],
+  ];
+  return (
+    <section className="u5-m-card flex flex-col gap-3 p-4 md:border md:border-[var(--u5-hairline)] md:shadow-none">
+      <div className="flex items-center justify-between text-[length:var(--u5-fs-md)]">
+        <span className="font-semibold text-[var(--u5-ink)]">{tr("路由器详情")}</span>
+        <span className="u5-badge bg-[var(--u5-blue-soft,var(--u5-subtle))] text-[var(--u5-blue)]">{role}</span>
+      </div>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-2 md:grid-cols-3 lg:grid-cols-4">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{k}</span>
+            <span className="u5-mono truncate text-[length:var(--u5-fs-base)] text-[var(--u5-ink)]" title={v}>{v}</span>
+          </div>
+        ))}
+      </div>
+      {stations.length > 0 && (
+        <div className="border-t border-[var(--u5-hairline)] pt-2">
+          <div className="mb-1 text-[length:var(--u5-fs-sm)] font-medium text-[var(--u5-ink-2)]">
+            {tr("下挂终端")}（{stations.length}）
+          </div>
+          <div className="divide-y divide-[var(--u5-hairline)]">
+            {stations.map((t) => (
+              <div key={t.mac || t.ip} className="flex min-h-[36px] items-center justify-between gap-3 text-[length:var(--u5-fs-base)]">
+                <span className="min-w-0 truncate text-[var(--u5-ink)]">{t.label || t.name}</span>
+                <span className="u5-mono shrink-0 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
+                  {t.ip}
+                  {t.band ? ` ${t.band.toUpperCase()}` : ""}
+                  {t.rssi ? ` ${t.rssi} dBm` : ""}
+                  {t.linkMbps ? ` ${t.linkMbps}M` : ""}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
 
 interface ClientDetailViewProps {
   client: ClientDevice;
@@ -467,6 +548,8 @@ export function ClientDetailView({
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-3 lg:gap-4">
             <ClientPathStrip client={client} snap={snap} compact={compact} />
+
+            <RouterInfoSection client={client} />
 
             <section
               aria-busy={seriesWindow !== tpWindow}

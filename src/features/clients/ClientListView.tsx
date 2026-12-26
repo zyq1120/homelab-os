@@ -142,6 +142,11 @@ function ClientTableRow({
                   c.online ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-border-strong)]"
                 }`}
               />
+              {(c.kind === "router-ap" || c.kind === "mesh-ap") && (
+                <span className="u5-badge shrink-0 bg-[var(--u5-subtle)] text-[var(--u5-blue)]">
+                  {tr("路由器")}
+                </span>
+              )}
               {isPaused && (
                 <span className="u5-badge bg-[var(--u5-bad-soft)] text-[var(--u5-bad)]">
                   {tr("已暂停")}
