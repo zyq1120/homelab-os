@@ -98,6 +98,7 @@ export interface ClientDevice {
   mac: string;
   ip: string;
   fixedIp: boolean;
+  routeViaR5c?: boolean;
   localDns: string;
   zone: "internal" | "iot" | "vpn";
   band?: AccessBand;

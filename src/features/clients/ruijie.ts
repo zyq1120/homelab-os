@@ -19,6 +19,7 @@ export interface RuijieTerminal {
   linkMbps?: number;
   upBps: number;
   downBps: number;
+  routeViaR5c?: boolean;
 }
 export interface RuijieStatus {
   ok: boolean;
@@ -92,6 +93,7 @@ export function ruijieToClients(terminals: RuijieTerminal[], meshAps: MeshAP[] =
       mac: t.mac,
       ip: t.ip,
       fixedIp: false,
+      routeViaR5c: Boolean(t.routeViaR5c),
       localDns: "",
       zone: "iot" as const,
       band: (t.apLabel && (t.band === "2.4g" || t.band === "5g") ? t.band : "wired") as "wired" | "2.4g" | "5g",
@@ -159,6 +161,7 @@ export function mergeRuijieClients(base: ClientDevice[], ruijie: ClientDevice[])
       uplinkLabel: r.uplinkLabel ?? c.uplinkLabel,
       uplinkNodeId: r.uplinkNodeId ?? c.uplinkNodeId,
       online: c.online || r.online,
+      routeViaR5c: r.routeViaR5c ?? c.routeViaR5c,
       rxMbps: r.rxMbps ?? c.rxMbps,
       txMbps: r.txMbps ?? c.txMbps,
     };

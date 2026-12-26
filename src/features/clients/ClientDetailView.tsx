@@ -24,6 +24,7 @@ import { formatBandLabel, formatPolicyLabel } from "./useClientsHistory";
 import type { AuditWindow } from "./useClientLogs";
 import { mergeRuijieClients, useRuijieStatus, withZteApNode, type RuijieTerminal } from "./ruijie";
 import { HardwareGlyph, clientGlyphKind } from "../../components/HardwareGlyph";
+import { postJSON } from "../../components/tools/toolsApi";
 
 // Router-class devices (Ruijie gateway, Mesh main/sub APs) carry far
 // more measurable state than ordinary terminals: role, radios, station
@@ -535,6 +536,36 @@ function ClientAppsAndLogsSection({
   );
 }
 
+// Ruijie downstream terminals can be pinned to WAN1 (the R5C line) by
+// a policy route on the Ruijie; the agent adds/deletes the HL_R5C_*
+// rule and verifies by read-back.
+function RouteViaR5cRow({ client }: { client: ClientDevice }) {
+  const [on, setOn] = React.useState(Boolean(client.routeViaR5c));
+  const [busy, setBusy] = React.useState(false);
+  const [msg, setMsg] = React.useState("");
+  React.useEffect(() => { setOn(Boolean(client.routeViaR5c)); }, [client.routeViaR5c, client.mac]);
+  const toggle = async () => {
+    const next = !on;
+    setBusy(true); setMsg("");
+    try {
+      await postJSON("/api/v1/ruijie/route-r5c", { mac: client.mac, ip: client.ip, enable: next });
+      setOn(next);
+      setMsg(next ? tr("已走 R5C 网络") : tr("已恢复双 WAN 分流"));
+    } catch {
+      setMsg(tr("设置失败，锐捷未确认"));
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="flex min-h-[44px] items-center justify-between gap-3 border-t border-[var(--u5-hairline)] text-[length:var(--u5-fs-base)]">
+      <span className="text-[var(--u5-ink)]">{tr("走 R5C 网络")}</span>
+      <div className="flex items-center gap-3">
+        {msg && <span className="text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{msg}</span>}
+        <ToggleSwitch checked={on} ariaLabel={tr("走 R5C 网络")} onChange={() => { if (!busy) void toggle(); }} />
+      </div>
+    </div>
+  );
+}
+
 function ClientGovernanceSection({
   client,
   bandLabel,
@@ -570,6 +601,10 @@ function ClientGovernanceSection({
             />
           </div>
         </div>
+
+        {(client.uplinkLabel || "").includes("锐捷") && client.ip.startsWith("192.168.110.") && (
+          <RouteViaR5cRow client={client} />
+        )}
 
         <div className="flex min-h-[44px] items-center justify-between gap-3 border-t border-[var(--u5-hairline)] text-[length:var(--u5-fs-base)]">
           <span className="text-[var(--u5-ink)]">{tr("代理分流策略")}</span>

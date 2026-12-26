@@ -53,6 +53,9 @@ type ruijieTerminal struct {
 	UpBps       int64  `json:"upBps"`
 	DownBps     int64  `json:"downBps"`
 	OnlineSince int64  `json:"onlineSince,omitempty"`
+	// RouteViaR5C: an enabled HL_R5C_* policy route pins this
+	// terminal's source IP to WAN1, the line through the R5C.
+	RouteViaR5C bool `json:"routeViaR5c,omitempty"`
 }
 
 type ruijieWAN struct {
@@ -259,6 +262,7 @@ func (c *ruijieClient) fetchLocked(ctx context.Context) (*ruijieStatus, error) {
 		{"method": "devSta.get", "params": map[string]any{"module": "user_list", "data": map[string]any{"devType": "all", "dataType": "timely"}}},
 		{"method": "devSta.get", "params": map[string]any{"module": "flow", "data": map[string]any{"func": "interface_info"}}},
 		{"method": "devSta.get", "params": map[string]any{"module": "port_status", "data": map[string]any{}}},
+		{"method": "devSta.get", "params": map[string]any{"module": "policy_route", "data": map[string]any{}}},
 	}
 	data, err := c.cmdArrLocked(ctx, modules)
 	if errors.Is(err, errRuijieAuth) {
@@ -332,6 +336,9 @@ func (c *ruijieClient) fetchLocked(ctx context.Context) (*ruijieStatus, error) {
 				}
 			}
 		}
+	}
+	if len(data) > 3 {
+		applyRouteViaR5C(st, parseRuijiePolicies(data[3]))
 	}
 	for i := range st.WANs {
 		for _, pt := range st.Ports {
@@ -416,6 +423,28 @@ func (h ruijieRoutes) register(mux *http.ServeMux) {
 		defer cancel()
 		writeJSON(w, h.a.ruijieStatus(ctx))
 	})
+	mux.HandleFunc("/api/v1/ruijie/route-r5c", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+			return
+		}
+		var req struct {
+			MAC    string `json:"mac"`
+			IP     string `json:"ip"`
+			Enable bool   `json:"enable"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.MAC == "" || req.IP == "" {
+			writeAPIError(w, http.StatusBadRequest, "bad_request", "需要 mac、ip、enable")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		if err := h.a.setRouteViaR5C(ctx, req.MAC, req.IP, req.Enable); err != nil {
+			writeAPIError(w, http.StatusBadGateway, "ruijie_failed", err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "routeViaR5c": req.Enable})
+	})
 }
 
 func isRuijieIPName(name string) bool {
@@ -429,4 +458,132 @@ func isRuijieIPName(name string) bool {
 		}
 	}
 	return true
+}
+
+// --- Per-device "route via R5C" policy routes -------------------------
+// The Ruijie balances its two WANs by source IP; a policy route
+// (devConfig policy_route, highest priority) pins one terminal's
+// source IP to WAN1, the line whose gateway is the R5C, so that
+// device's traffic goes through the R5C network (its DNS/proxy
+// rules) instead of the Ruijie's own PPPoE line. Rules created here
+// are named HL_R5C_<MAC suffix> and are the only ones touched;
+// deleting the rule fully rolls back. Enabling also adds a DHCP
+// static binding for the MAC so the pinned IP cannot drift.
+
+type ruijiePolicy struct {
+	Name      string `json:"name"`
+	Enable    string `json:"enable"`
+	SIP       string `json:"sip"`
+	SIPRange  string `json:"sipRange,omitempty"`
+	DIP       string `json:"dip"`
+	Proto     string `json:"proto"`
+	Intf      string `json:"intf"`
+	IntfSwitch string `json:"intf_switch,omitempty"`
+}
+
+func parseRuijiePolicies(raw json.RawMessage) []ruijiePolicy {
+	var out struct {
+		List []ruijiePolicy `json:"list"`
+	}
+	if json.Unmarshal(raw, &out) != nil {
+		return nil
+	}
+	return out.List
+}
+
+func routeViaR5CName(mac string) string {
+	clean := strings.NewReplacer(":", "", "-", "").Replace(strings.ToUpper(strings.TrimSpace(mac)))
+	if len(clean) > 6 {
+		clean = clean[len(clean)-6:]
+	}
+	return "HL_R5C_" + clean
+}
+
+func applyRouteViaR5C(st *ruijieStatus, policies []ruijiePolicy) {
+	pinned := map[string]bool{}
+	for _, p := range policies {
+		if strings.HasPrefix(p.Name, "HL_R5C_") && p.Enable == "on" &&
+			strings.EqualFold(p.Intf, "wan1") && p.SIPRange != "" {
+			pinned[p.SIPRange] = true
+		}
+	}
+	for i := range st.Terminals {
+		if pinned[st.Terminals[i].IP] {
+			st.Terminals[i].RouteViaR5C = true
+		}
+	}
+}
+
+// setRouteViaR5C adds or deletes the HL_R5C_* policy for one terminal
+// and verifies by reading the policy list back.
+func (a *Agent) setRouteViaR5C(ctx context.Context, mac, ip string, enable bool) error {
+	base, passFile, configured := a.ruijieConfig()
+	if !configured {
+		return errors.New("未配置锐捷管理密码文件")
+	}
+	c := ruijieGlobal
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.base != base || c.passFile != passFile {
+		c.base, c.passFile, c.sid, c.cached = base, passFile, "", nil
+	}
+	if c.sid == "" {
+		if err := c.loginLocked(ctx); err != nil {
+			return err
+		}
+	}
+	call := func(modules []map[string]any) ([]json.RawMessage, error) {
+		data, err := c.cmdArrLocked(ctx, modules)
+		if errors.Is(err, errRuijieAuth) {
+			if err := c.loginLocked(ctx); err != nil {
+				return nil, err
+			}
+			data, err = c.cmdArrLocked(ctx, modules)
+		}
+		return data, err
+	}
+	name := routeViaR5CName(mac)
+	if enable {
+		// DHCP static binding first so the pinned IP stays put.
+		if _, err := call([]map[string]any{
+			{"method": "devConfig.add", "params": map[string]any{"module": "dhcp_static",
+				"data": map[string]any{"list": []map[string]any{{"macaddr": strings.ToLower(mac), "ipaddr": ip}}}}},
+		}); err != nil {
+			return err
+		}
+		rule := map[string]any{"name": name, "enable": "on", "sip": "udef_src",
+			"sipRange": ip, "dip": "all", "proto": "ip", "intf": "wan1", "intf_switch": "true"}
+		if _, err := call([]map[string]any{
+			{"method": "devConfig.add", "params": map[string]any{"module": "policy_route",
+				"data": map[string]any{"list": []map[string]any{rule}}}},
+		}); err != nil {
+			return err
+		}
+	} else {
+		if _, err := call([]map[string]any{
+			{"method": "devConfig.del", "params": map[string]any{"module": "policy_route",
+				"data": map[string]any{"rulename": []string{name}}}},
+		}); err != nil {
+			return err
+		}
+	}
+	data, err := call([]map[string]any{
+		{"method": "devSta.get", "params": map[string]any{"module": "policy_route", "data": map[string]any{}}},
+	})
+	if err != nil {
+		return err
+	}
+	found := false
+	if len(data) > 0 {
+		for _, p := range parseRuijiePolicies(data[0]) {
+			if p.Name == name && p.Enable == "on" {
+				found = true
+			}
+		}
+	}
+	c.cached = nil
+	if found != enable {
+		return fmt.Errorf("策略路由回读不一致：期望 enable=%v，实际存在=%v", enable, found)
+	}
+	return nil
 }

@@ -61,3 +61,17 @@ func TestRuijieRatesPassThroughBps(t *testing.T) {
 		t.Fatalf("port_status not merged: wans=%+v ports=%+v", st.WANs, st.Ports)
 	}
 }
+
+func TestRouteViaR5C(t *testing.T) {
+	if got := routeViaR5CName("92:73:97:a9:59:f3"); got != "HL_R5C_A959F3" {
+		t.Fatalf("name = %s", got)
+	}
+	st := &ruijieStatus{Terminals: []ruijieTerminal{{IP: "192.0.2.5"}, {IP: "192.0.2.6"}}}
+	applyRouteViaR5C(st, []ruijiePolicy{
+		{Name: "HL_R5C_A959F3", Enable: "on", SIPRange: "192.0.2.5", Intf: "wan1"},
+		{Name: "MACC_RM_3", Enable: "off", SIPRange: "192.0.2.6", Intf: "wan1"},
+	})
+	if !st.Terminals[0].RouteViaR5C || st.Terminals[1].RouteViaR5C {
+		t.Fatalf("terminals = %+v", st.Terminals)
+	}
+}
