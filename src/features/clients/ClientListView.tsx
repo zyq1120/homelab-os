@@ -12,6 +12,7 @@ import { wifiSignalTextClass } from "../../lib/signalTone";
 import { CapsuleSeg, InlineSparkline, MobileGlassHeader, OutlineSeg, SignalBars, fmtCompactRate, fmtGb } from "../../components/v5/UniFiPrimitives";
 import type { ClientsSubTab } from "../../components/v5/ClientsV5";
 import { mergeRuijieClients, useRuijieClients } from "./ruijie";
+import { isIoTDevice } from "../../lib/iotDevice";
 
 interface ClientListViewProps {
   snap: NetworkSnapshot;
@@ -146,6 +147,9 @@ function ClientTableRow({
                 <span className="u5-badge shrink-0 bg-[var(--u5-subtle)] text-[var(--u5-blue)]">
                   {tr("路由器")}
                 </span>
+              )}
+              {isIoTDevice(c) && (
+                <span className="u5-badge shrink-0 bg-[var(--u5-warn-soft)] text-[var(--u5-warn)]">IoT</span>
               )}
               {isPaused && (
                 <span className="u5-badge bg-[var(--u5-bad-soft)] text-[var(--u5-bad)]">
@@ -315,6 +319,9 @@ function ClientMobileRow({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 text-[length:var(--u5-fs-md)] font-medium text-[var(--u5-ink)]">
           <span className={`truncate ${c.online ? "" : "text-[var(--u5-ink-3)]"}`}>{displayName}</span>
+          {isIoTDevice(c) && (
+            <span className="u5-badge shrink-0 bg-[var(--u5-warn-soft)] text-[var(--u5-warn)]">IoT</span>
+          )}
           {isPaused && (
             <span className="u5-badge bg-[var(--u5-bad-soft)] text-[var(--u5-bad)]">
               {tr("已暂停")}
@@ -333,7 +340,7 @@ function ClientMobileRow({
   );
 }
 
-type ClientScope = "all" | "online" | "5g" | "2.4g" | "wired" | "managed";
+type ClientScope = "all" | "online" | "5g" | "2.4g" | "wired" | "iot" | "managed";
 
 export function ClientListView({
   snap,
@@ -358,7 +365,8 @@ export function ClientListView({
     const g24 = allClients.filter((c) => c.online && (c.band === "2.4g" || c.band === "iot")).length;
     const wired = allClients.filter((c) => c.online && c.band === "wired").length;
     const managed = allClients.filter(managedClient).length;
-    return { all, online, g5, g24, wired, managed };
+    const iot = allClients.filter((c) => c.online && isIoTDevice(c)).length;
+    return { all, online, g5, g24, wired, managed, iot };
   }, [allClients, managedClient]);
 
   const filtered = useMemo(() => {
@@ -369,9 +377,10 @@ export function ClientListView({
         if (scope === "5g" && c.band !== "5g") return false;
         if (scope === "2.4g" && c.band !== "2.4g" && c.band !== "iot") return false;
         if (scope === "wired" && c.band !== "wired") return false;
+        if (scope === "iot" && !isIoTDevice(c)) return false;
         if (scope === "managed" && !managedClient(c)) return false;
         if (q) {
-          const hay = `${c.alias || ""} ${c.name} ${c.hostname} ${c.ip} ${c.mac} ${c.model}`.toLowerCase();
+          const hay = `${c.alias || ""} ${c.name} ${c.hostname} ${c.ip} ${c.mac} ${c.model} ${isIoTDevice(c) ? "iot 智能家居" : ""}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -463,6 +472,7 @@ export function ClientListView({
             { id: "online", label: tr("在线 ({0})", counts.online) },
             { id: "5g", label: `5G (${counts.g5})` },
             { id: "wired", label: tr("有线 ({0})", counts.wired) },
+            { id: "iot", label: `IoT (${counts.iot})` },
           ]}
         />
       </div>
@@ -478,6 +488,7 @@ export function ClientListView({
               { id: "5g", label: `5G ${counts.g5}` },
               { id: "2.4g", label: `2.4G ${counts.g24}` },
               { id: "wired", label: tr("有线 {0}", counts.wired) },
+              { id: "iot", label: `IoT ${counts.iot}` },
               { id: "managed", label: tr("已管控 {0}", counts.managed) },
             ]}
           />

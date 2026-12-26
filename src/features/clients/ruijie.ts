@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { ApRadioNode, ClientDevice, DeviceKind } from "../../types/network";
 import { httpGet } from "../../lib/http";
 import { friendlyDeviceName, splitDeviceLabel } from "../../lib/deviceName";
+import { isIoTDevice } from "../../lib/iotDevice";
 
 export interface RuijieTerminal {
   name: string;
@@ -161,7 +162,7 @@ export function ruijieToClients(terminals: RuijieTerminal[], meshAps: MeshAP[] =
       fixedIp: false,
       routeViaR5c: Boolean(t.routeViaR5c),
       localDns: "",
-      zone: "iot" as const,
+      zone: (isIoTDevice({ kind: (t.kind || "iot") as DeviceKind, band: "wired" }) ? "iot" : "internal") as "iot" | "internal",
       band: (t.apLabel && (t.band === "2.4g" || t.band === "5g") ? t.band : "wired") as "wired" | "2.4g" | "5g",
       ssid: t.ssid || undefined,
       signalDbm: t.rssi && Number(t.rssi) < 0 ? Number(t.rssi) : undefined,
