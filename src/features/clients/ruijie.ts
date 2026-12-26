@@ -13,6 +13,9 @@ export interface RuijieTerminal {
   port?: string;
   ssid?: string;
   rssi?: string;
+  apLabel?: string;
+  band?: string;
+  linkMbps?: number;
   upBps: number;
   downBps: number;
 }
@@ -69,10 +72,18 @@ export function ruijieToClients(terminals: RuijieTerminal[]): ClientDevice[] {
       fixedIp: false,
       localDns: "",
       zone: "iot" as const,
-      band: "wired" as const,
+      band: (t.apLabel && (t.band === "2.4g" || t.band === "5g") ? t.band : "wired") as "wired" | "2.4g" | "5g",
+      ssid: t.ssid || undefined,
+      signalDbm: t.rssi && Number(t.rssi) < 0 ? Number(t.rssi) : undefined,
+      linkSpeedMbps: t.linkMbps && t.linkMbps > 0 ? t.linkMbps : undefined,
       kind: (t.kind || "iot") as DeviceKind,
-      connection: "wired-1g" as const,
-      uplinkLabel: t.kind === "router-ap" ? "锐捷下级 · 发射 WiFi" : "锐捷下级 · 经中兴 AP WiFi（归属未知）",
+      connection: (t.apLabel ? (t.band === "5g" ? "wifi-7" : "wifi-6") : "wired-1g") as "wired-1g" | "wifi-6" | "wifi-7",
+      uplinkLabel:
+        t.kind === "router-ap"
+          ? "锐捷下级 · 发射 WiFi"
+          : t.apLabel
+            ? `锐捷下级 · 经${t.apLabel} ${t.band === "5g" ? "5G" : "2.4G"}${t.rssi ? ` ${t.rssi} dBm` : ""}`
+            : "锐捷下级 · 经中兴 AP WiFi（归属未知）",
       uplinkNodeId: "ruijie",
       online: true,
       rxMbps: t.downBps / 1e6,

@@ -30,6 +30,19 @@ type RuijieConfig struct {
 	PasswordFile string `json:"passwordFile,omitempty"` // default <dataDir>/ruijie.pass
 }
 
+// ZteAPConfig points at a downstream ZTE AP whose factory Telnet shell
+// reports associated WiFi stations for per-AP attribution. The web
+// password is read from PasswordFile (mode 600); HelperPath is the
+// zteonu binary used to refresh temporary factory credentials.
+type ZteAPConfig struct {
+	Host         string `json:"host,omitempty"`
+	Label        string `json:"label,omitempty"`
+	SSID         string `json:"ssid,omitempty"`
+	PasswordFile string `json:"passwordFile,omitempty"` // default <dataDir>/zte.pass
+	HelperPath   string `json:"helperPath,omitempty"`   // default <dataDir>/zteonu
+	Iface        string `json:"iface,omitempty"`        // default eth2
+}
+
 // ProxyViewConfig describes how the console presents this site's proxy groups.
 // Group names are compared without a leading emoji and without case.
 type ProxyViewConfig struct {

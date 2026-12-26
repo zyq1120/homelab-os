@@ -46,6 +46,9 @@ type ruijieTerminal struct {
 	Port        string `json:"port,omitempty"`
 	SSID        string `json:"ssid,omitempty"`
 	RSSI        string `json:"rssi,omitempty"`
+	APLabel     string `json:"apLabel,omitempty"`
+	Band        string `json:"band,omitempty"`
+	LinkMbps    int    `json:"linkMbps,omitempty"`
 	UpBps       int64  `json:"upBps"`
 	DownBps     int64  `json:"downBps"`
 	OnlineSince int64  `json:"onlineSince,omitempty"`
@@ -321,6 +324,9 @@ func (a *Agent) ruijieStatus(ctx context.Context) *ruijieStatus {
 		return &ruijieStatus{OK: false, Configured: true, Error: err.Error(),
 			Terminals: []ruijieTerminal{}, WANs: []ruijieWAN{}}
 	}
+	// Per-AP WiFi attribution from the ZTE AP's Telnet station table;
+	// failure degrades to the previous "attribution unknown" labels.
+	applyZteAttribution(st, a.zteStations(ctx))
 	c.cached, c.cachedAt = st, time.Now()
 	return st
 }

@@ -86,6 +86,7 @@ type SiteConfig struct {
 	Autopilot       AutopilotConfig          `json:"autopilot,omitempty"`
 	SpeedTest       SpeedTestConfig          `json:"speedTest,omitempty"`
 	Ruijie          RuijieConfig             `json:"ruijie,omitempty"`
+	ZteAP           ZteAPConfig              `json:"zteAp,omitempty"`
 	ProxyView       ProxyViewConfig          `json:"proxyView,omitempty"`
 	ProxyNode       ProxyNodeConfig          `json:"proxyNode,omitempty"`
 	DeviceAlerts    DeviceAlertsConfig       `json:"deviceAlerts,omitempty"`

@@ -568,7 +568,7 @@ func applyRuijieTerminals(byMAC map[string]*ClientTelemetry, st *ruijieStatus, u
 		if t.OnlineSince > 0 && t.OnlineSince < now {
 			uptime = now - t.OnlineSince
 		}
-		byMAC[mac] = &ClientTelemetry{
+		ct := &ClientTelemetry{
 			MAC: mac, IP: t.IP, Hostname: t.Label, Model: t.Kind, Confidence: t.Confidence, Evidence: t.Evidence,
 			Online: true, Interface: "ruijie-lan", Band: "wired", SSID: ssid,
 			UplinkNode: uplink,
@@ -576,5 +576,18 @@ func applyRuijieTerminals(byMAC map[string]*ClientTelemetry, st *ruijieStatus, u
 			TxMbps:     round4(float64(t.UpBps) / 1e6),
 			UptimeSec:  uptime,
 		}
+		if t.APLabel != "" {
+			// Measured on the ZTE AP itself: real band, RSSI, link rate.
+			ct.Interface = "zte-ap"
+			if t.Band == "2.4g" || t.Band == "5g" {
+				ct.Band = t.Band
+			}
+			if rssi, err := strconv.Atoi(t.RSSI); err == nil && rssi < 0 {
+				ct.SignalDbm = rssi
+			}
+			ct.LinkSpeedMbps = t.LinkMbps
+			ct.Evidence = strings.TrimSpace(ct.Evidence + " 经" + t.APLabel + " WiFi")
+		}
+		byMAC[mac] = ct
 	}
 }
