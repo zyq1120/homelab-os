@@ -23,11 +23,19 @@ export function PwmFanCurveSvg({ fan, cpuTemp, compact = false }: { fan?: FanTel
     return () => ro.disconnect();
   }, []);
 
-  const start = fan?.autoStartC ?? 40;
-  const stop = fan?.autoStopC ?? Math.max(25, start - 3);
-  const ramp = fan?.autoRampC ?? 45;
-  const full = fan?.autoFullC ?? 75;
-  const startPct = fan?.autoStartPct ?? 47;
+  // No fan controller (e.g. R5C passive cooling): the agent reports
+  // available=false with zeroed thresholds. Drawing a curve from those
+  // zeros produced a flat 100% line with overlapping 0°C labels.
+  const fanUnavailable = !!fan && !fan.available;
+  // Zeroed or missing thresholds are not measurements; fall back to the
+  // nominal curve instead of rendering 0°C stop/full labels.
+  const positiveOr = (v: number | undefined, fallback: number) =>
+    typeof v === "number" && Number.isFinite(v) && v > 0 ? v : fallback;
+  const start = positiveOr(fan?.autoStartC, 40);
+  const stop = positiveOr(fan?.autoStopC, Math.max(25, start - 3));
+  const ramp = positiveOr(fan?.autoRampC, 45);
+  const full = positiveOr(fan?.autoFullC, 75);
+  const startPct = positiveOr(fan?.autoStartPct, 47);
   const usingPeci = typeof fan?.cpuPeciC === "number" && fan.cpuPeciC > 0;
   const cur = usingPeci ? fan.cpuPeciC : typeof cpuTemp === "number" && cpuTemp > 0 ? cpuTemp : undefined;
 
@@ -91,6 +99,8 @@ export function PwmFanCurveSvg({ fan, cpuTemp, compact = false }: { fan?: FanTel
         : liveDuty > 0
           ? `${probeLabel} ${cur.toFixed(0)}°C / ${Math.round(liveDuty)}%`
           : tr("{0} {1}°C / 停转", probeLabel, cur.toFixed(0));
+
+  if (fanUnavailable) return null;
 
   return (
     <div ref={wrapRef} className="w-full">
@@ -174,7 +184,7 @@ export function PwmFanCurveSvg({ fan, cpuTemp, compact = false }: { fan?: FanTel
         )}
 
         <text x={padL} y={H - 5} fontSize="11" fill="var(--u5-ink-3)" fontFamily="ui-monospace, monospace">25°C</text>
-        <text x={(xStop + xStart) / 2} y={H - 5} textAnchor="middle" fontSize="11" fill="var(--u5-ink-3)" fontFamily="ui-monospace, monospace">
+        <text x={Math.max(padL + 78, Math.min(W - padR - 52, (xStop + xStart) / 2))} y={H - 5} textAnchor="middle" fontSize="11" fill="var(--u5-ink-3)" fontFamily="ui-monospace, monospace">
           {stop < start ? tr("{0}°C 停转 / {1}°C 起转", stop, start) : tr("{0}°C 起转", start)}
         </text>
         <text x={W - padR} y={H - 5} textAnchor="end" fontSize="11" fill="var(--u5-ink-3)" fontFamily="ui-monospace, monospace">
@@ -196,6 +206,7 @@ export function HardwareThermalSection({
   sdDrive: StorageDrive | undefined;
   compact: boolean;
 }) {
+  const fanAvailable = fan?.available === true;
   const [fanBusy, setFanBusy] = useState(false);
   const [fanMsg, setFanMsg] = useState<string | null>(null);
   useDeferPageUpdate(fanBusy);
@@ -245,7 +256,7 @@ export function HardwareThermalSection({
               <CpuFreqRow />
             </div>
           )}
-          {compact ? (
+          {!fanAvailable ? null : compact ? (
             <div className="w-[186px]">
               <OutlineSeg
                 ariaLabel={tr("风扇模式")}
@@ -316,7 +327,9 @@ export function HardwareThermalSection({
         <div className="px-1">
           <div className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{tr("风扇")}</div>
           <div className="u5-mono mt-0.5 whitespace-nowrap text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-blue)] sm:text-[length:var(--u5-fs-lg)]">
-            {typeof (fan?.rpm ?? snap.router.fanRpm) === "number" ? (
+            {!fanAvailable ? (
+              <span className="text-[length:var(--u5-fs-sm)] font-medium text-[var(--u5-ink-3)]">{tr("无风扇（被动散热）")}</span>
+            ) : typeof (fan?.rpm ?? snap.router.fanRpm) === "number" ? (
               <>
                 {fan?.rpm ?? snap.router.fanRpm}
                 <span className="ml-0.5 text-[length:var(--u5-fs-xs)] font-medium opacity-80 sm:text-[length:var(--u5-fs-sm)]">RPM</span>

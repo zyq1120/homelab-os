@@ -180,6 +180,22 @@ test("Hardware views use reported measurements, including a stopped fan, and cle
     assert.match(specs, /49\.1°C/);
   });
 
+  await t.test("passive cooling hides the fan curve and mode switch, no zeroed labels", () => {
+    // Agent reports available=false with every threshold zeroed on fanless
+    // hardware; that must not render as a flat 100% curve with 0°C labels.
+    const noFan = {
+      available: false, chip: "", mode: "", rpm: 0, dutyPct: 0, cpuPeciC: 0,
+      autoStopC: 0, autoStartC: 0, autoRampC: 0, autoFullC: 0, autoStartPct: 0,
+    };
+    const html = renderToStaticMarkup(
+      createElement(HardwareThermalSection, { snap, fan: noFan, sdDrive: undefined, compact: false }),
+    );
+    assert.match(html, /无风扇（被动散热）/);
+    assert.doesNotMatch(html, /0°C 停转|0°C 满速|100%/);
+    assert.doesNotMatch(html, /智能|静音|满速/);
+    assert.doesNotMatch(html, /0\s*RPM/);
+  });
+
   await t.test("a stopped fan is reported, an unavailable fan clears the sample", () => {
     const stopped = mergeLiveTelemetry(snap, { ...live, system: { fan: { available: false }, fanRpm: 0 } });
     assert.equal(stopped.router.fanRpm, undefined);
