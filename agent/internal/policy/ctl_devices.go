@@ -59,6 +59,7 @@ type DeviceBook struct {
 	corrupt   bool
 	Seeded    bool              `json:"seeded"`
 	Roles     map[string]string `json:"roles"`
+	AutoRoles map[string]string `json:"autoRoles,omitempty"` // auto-identified (e.g. IoT), manual Roles win
 	Known     map[string]int64  `json:"known"`
 	Pending   []Notice          `json:"pending,omitempty"` // at most MaxNotices
 	announced map[string]bool   // audited once per address
@@ -68,7 +69,7 @@ type DeviceBook struct {
 
 // NewDeviceBookAt loads control-devices.json from an exact file path (empty = in-memory).
 func NewDeviceBookAt(path string) *DeviceBook {
-	b := &DeviceBook{path: path, Roles: map[string]string{}, Known: map[string]int64{}}
+	b := &DeviceBook{path: path, Roles: map[string]string{}, AutoRoles: map[string]string{}, Known: map[string]int64{}}
 	if b.path == "" {
 		return b
 	}
@@ -91,6 +92,7 @@ func NewDeviceBookAt(path string) *DeviceBook {
 	var loaded struct {
 		Seeded  bool              `json:"seeded"`
 		Roles   map[string]string `json:"roles"`
+		AutoRoles map[string]string `json:"autoRoles,omitempty"`
 		Known   map[string]int64  `json:"known"`
 		Pending []Notice          `json:"pending,omitempty"`
 	}
@@ -102,6 +104,9 @@ func NewDeviceBookAt(path string) *DeviceBook {
 	b.Seeded = loaded.Seeded
 	if loaded.Roles != nil {
 		b.Roles = loaded.Roles
+	}
+	if loaded.AutoRoles != nil {
+		b.AutoRoles = loaded.AutoRoles
 	}
 	if loaded.Known != nil {
 		b.Known = loaded.Known
@@ -138,13 +143,13 @@ func (b *DeviceBook) saveLocked() error {
 
 // updateLocked applies change and persists it. Any failure leaves the book as it was.
 func (b *DeviceBook) updateLocked(change func() error) error {
-	roles, known, pending := maps.Clone(b.Roles), maps.Clone(b.Known), slices.Clone(b.Pending)
+	roles, autoRoles, known, pending := maps.Clone(b.Roles), maps.Clone(b.AutoRoles), maps.Clone(b.Known), slices.Clone(b.Pending)
 	err := change()
 	if err == nil {
 		err = b.saveLocked()
 	}
 	if err != nil {
-		b.Roles, b.Known, b.Pending = roles, known, pending
+		b.Roles, b.AutoRoles, b.Known, b.Pending = roles, autoRoles, known, pending
 		return err
 	}
 	b.unsaved = false
@@ -236,15 +241,74 @@ func (b *DeviceBook) saveObservedLocked(now time.Time) {
 	b.unsaved = false
 }
 
-// RoleMap returns a snapshot copy of MAC -> role mappings.
+// RoleMap returns a snapshot copy of MAC -> role mappings. Manual
+// roles override auto-identified ones for the same MAC.
 func (b *DeviceBook) RoleMap() map[string]string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	out := make(map[string]string, len(b.Roles))
+	out := make(map[string]string, len(b.AutoRoles)+len(b.Roles))
+	for k, v := range b.AutoRoles {
+		out[k] = v
+	}
 	for k, v := range b.Roles {
 		out[k] = v
 	}
 	return out
+}
+
+// SyncAutoIoT folds one auto-identification snapshot into AutoRoles:
+// add MACs get role "iot" unless a manual role already covers them,
+// remove MACs (observed as confidently non-IoT) lose the auto role.
+// Offline devices are in neither list and keep their auto role.
+// Persists only when something changed; returns whether it changed.
+func (b *DeviceBook) SyncAutoIoT(add, remove []string) (bool, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.AutoRoles == nil {
+		b.AutoRoles = map[string]string{}
+	}
+	// Skip the write entirely when the snapshot changes nothing.
+	effective := false
+	for _, mac := range add {
+		if mac = UpperMAC(mac); mac != "" && b.Roles[mac] == "" && b.AutoRoles[mac] != "iot" {
+			effective = true
+		}
+	}
+	for _, mac := range remove {
+		if _, ok := b.AutoRoles[UpperMAC(mac)]; ok {
+			effective = true
+		}
+	}
+	if !effective {
+		return false, nil
+	}
+	changed := false
+	err := b.updateLocked(func() error {
+		for _, mac := range add {
+			mac = UpperMAC(mac)
+			if mac == "" || b.Roles[mac] != "" || b.AutoRoles[mac] == "iot" {
+				continue
+			}
+			if len(b.AutoRoles) >= MaxKnownDevices {
+				break
+			}
+			b.AutoRoles[mac] = "iot"
+			b.knowLocked(mac)
+			changed = true
+		}
+		for _, mac := range remove {
+			mac = UpperMAC(mac)
+			if _, ok := b.AutoRoles[mac]; ok {
+				delete(b.AutoRoles, mac)
+				changed = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return changed, nil
 }
 
 // Notices returns pending unknown device notices ordered newest first.

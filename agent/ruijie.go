@@ -21,6 +21,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
@@ -322,6 +324,9 @@ func (c *ruijieClient) fetchLocked(ctx context.Context) (*ruijieStatus, error) {
 		}
 		if err := json.Unmarshal(data[0], &users); err == nil {
 			for _, u := range users.List {
+				if !validRuijieTerminal(u.MAC, u.UserIP) {
+					continue // phantom NAT/session record, not a LAN device
+				}
 				name := strings.TrimSpace(u.Name)
 				if name == "" {
 					name = strings.TrimSpace(u.HostName)
@@ -819,4 +824,93 @@ func (a *Agent) setRouteViaR5CGroup(ctx context.Context, devices []routeGroupDev
 	}
 	res.Applied = len(todo)
 	return res, nil
+}
+
+// validRuijieTerminal rejects phantom eWeb terminal records: the
+// gateway sometimes reports internal NAT/session rows with an all-zero
+// or invalid MAC and a non-LAN (e.g. carrier CGNAT) IP. Real downstream
+// terminals always have a unicast MAC and an RFC1918 address.
+func validRuijieTerminal(mac, ip string) bool {
+	hw, err := net.ParseMAC(strings.TrimSpace(mac))
+	if err != nil || len(hw) != 6 || hw[0]&0x01 != 0 {
+		return false
+	}
+	zero := true
+	for _, b := range hw {
+		if b != 0 {
+			zero = false
+		}
+	}
+	if zero {
+		return false
+	}
+	parsed := net.ParseIP(strings.TrimSpace(ip))
+	if parsed == nil {
+		return false
+	}
+	v4 := parsed.To4()
+	if v4 == nil {
+		return false
+	}
+	switch {
+	case v4[0] == 10:
+		return true
+	case v4[0] == 172 && v4[1] >= 16 && v4[1] <= 31:
+		return true
+	case v4[0] == 192 && v4[1] == 168:
+		return true
+	}
+	return false
+}
+
+var autoIoTKinds = map[string]bool{
+	"camera": true, "speaker": true, "smart-plug": true,
+	"washer": true, "appliance": true, "iot": true,
+}
+
+var confidentNonIoTKinds = map[string]bool{
+	"phone": true, "iphone": true, "tablet": true, "macbook": true,
+	"pc-tower": true, "tv": true, "router-ap": true, "printer": true,
+	"nas": true,
+}
+
+// autoIoTVerdict: 1 = sync as IoT, -1 = revoke auto IoT, 0 = weak
+// evidence, leave as-is. Only strong identification syncs: hostname
+// match (确定) or an IoT-chip vendor OUI. Unknown devices that merely
+// fall through to kind "iot" (推测) never sync.
+func autoIoTVerdict(t ruijieTerminal) int {
+	if autoIoTKinds[t.Kind] {
+		if t.Confidence == "确定" {
+			return 1
+		}
+		if t.Kind == "iot" && iotVendors[t.Vendor] {
+			return 1
+		}
+		return 0
+	}
+	if confidentNonIoTKinds[t.Kind] {
+		return -1
+	}
+	return 0
+}
+
+// syncIoTRoles folds the latest Ruijie snapshot's auto-identification
+// into the firewall DeviceBook so the zone matrix IoT membership
+// matches the device list IoT marking. Manual roles are untouched.
+func (a *Agent) syncIoTRoles(st *ruijieStatus) {
+	if st == nil || !st.OK || a.sub.ctl == nil || a.sub.ctl.devices == nil {
+		return
+	}
+	var add, remove []string
+	for _, t := range st.Terminals {
+		switch autoIoTVerdict(t) {
+		case 1:
+			add = append(add, t.MAC)
+		case -1:
+			remove = append(remove, t.MAC)
+		}
+	}
+	if _, err := a.sub.ctl.devices.SyncAutoIoT(add, remove); err != nil {
+		log.Printf("iot role sync: %v", err)
+	}
 }

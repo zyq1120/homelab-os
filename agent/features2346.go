@@ -82,12 +82,25 @@ func (a *Agent) loadDeviceHistory() *deviceHistoryState {
 // recordDeviceHistory folds one Ruijie snapshot into history. Pure
 // transition logic is split out for tests.
 func applyHistorySnapshot(st *deviceHistoryState, terms []ruijieTerminal, nowMs int64) {
+	// Purge phantom records stored before collection filtering existed.
+	for mac, e := range st.Devices {
+		if !validRuijieTerminal(e.MAC, e.IP) {
+			delete(st.Devices, mac)
+		}
+	}
+	kept := st.Events[:0]
+	for _, ev := range st.Events {
+		if validRuijieTerminal(ev.MAC, ev.IP) {
+			kept = append(kept, ev)
+		}
+	}
+	st.Events = kept
 	seen := map[string]bool{}
 	for _, t := range terms {
-		mac := strings.ToLower(strings.TrimSpace(t.MAC))
-		if mac == "" {
+		if !validRuijieTerminal(t.MAC, t.IP) {
 			continue
 		}
+		mac := strings.ToLower(strings.TrimSpace(t.MAC))
 		seen[mac] = true
 		name := t.Label
 		if name == "" {

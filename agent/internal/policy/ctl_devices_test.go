@@ -74,3 +74,37 @@ func TestTopologyProtectsConfiguredRescuePort(t *testing.T) {
 		t.Fatalf("management ports %v do not include the rescue port", top.MgmtPorts)
 	}
 }
+
+func TestSyncAutoIoT(t *testing.T) {
+	dir := t.TempDir()
+	b := NewDeviceBookAt(filepath.Join(dir, "control-devices.json"))
+	const cam, phone, manual = "02:00:00:00:00:31", "02:00:00:00:00:32", "02:00:00:00:00:33"
+	if err := b.SetRole(manual, "main"); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := b.SyncAutoIoT([]string{cam, manual}, nil)
+	if err != nil || !changed {
+		t.Fatalf("sync add: changed=%v err=%v", changed, err)
+	}
+	roles := b.RoleMap()
+	if roles[cam] != "iot" || roles[manual] != "main" {
+		t.Fatalf("manual role must win: %v", roles)
+	}
+	if changed, _ = b.SyncAutoIoT([]string{cam}, nil); changed {
+		t.Fatal("unchanged snapshot must not rewrite")
+	}
+	// Persisted across reload; revoke on confident non-IoT.
+	b2 := NewDeviceBookAt(b.path)
+	if b2.RoleMap()[cam] != "iot" {
+		t.Fatal("auto role not persisted")
+	}
+	if changed, err = b2.SyncAutoIoT(nil, []string{cam, phone}); err != nil || !changed {
+		t.Fatalf("sync remove: changed=%v err=%v", changed, err)
+	}
+	if _, ok := b2.RoleMap()[cam]; ok {
+		t.Fatal("auto role not revoked")
+	}
+	if b2.RoleMap()[manual] != "main" {
+		t.Fatal("manual role touched by sync")
+	}
+}

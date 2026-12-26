@@ -237,6 +237,15 @@ func (a *Agent) checkDeviceAlerts(st *ruijieStatus, now time.Time) int {
 }
 
 func (a *Agent) deviceAlertWorker() {
+	run := func() {
+		ctx, cancel := context.WithTimeout(a.life.ctx, 20*time.Second)
+		st := a.ruijieStatus(ctx)
+		a.checkDeviceAlerts(st, time.Now())
+		a.recordDeviceHistory(st, time.Now())
+		a.syncIoTRoles(st)
+		cancel()
+	}
+	run() // first snapshot immediately so IoT roles sync at startup
 	tick := time.NewTicker(60 * time.Second)
 	defer tick.Stop()
 	for {
@@ -244,11 +253,7 @@ func (a *Agent) deviceAlertWorker() {
 		case <-a.life.ctx.Done():
 			return
 		case <-tick.C:
-			ctx, cancel := context.WithTimeout(a.life.ctx, 20*time.Second)
-			st := a.ruijieStatus(ctx)
-			a.checkDeviceAlerts(st, time.Now())
-			a.recordDeviceHistory(st, time.Now())
-			cancel()
+			run()
 		}
 	}
 }
