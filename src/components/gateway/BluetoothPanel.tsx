@@ -1,7 +1,7 @@
 import { tr } from "../../i18n/index.ts";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AliasForm } from "../v5/AliasForm";
-import { httpGet, httpRaw } from "../../lib/http";
+import { httpGet, httpPost, httpRaw } from "../../lib/http";
 import { LiveRefresh, pollVisible } from "../../engine/visiblePolling";
 import { Button } from "../ui/Primitives";
 import { useCompactLayout } from "../../hooks/useCompactLayout";
@@ -54,6 +54,60 @@ function BluetoothAliasEditor({ device, saved }: { device: BluetoothDevice; save
           return ok;
         }}
       />
+    </div>
+  );
+}
+
+type BtScanDevice = { mac: string; name?: string; rssi?: number; paired?: boolean; connected?: boolean };
+type BtScanResult = { ok: boolean; controller?: string; devices: BtScanDevice[]; seconds: number; scannedAt: string };
+
+function BluetoothScanSection() {
+  const [scanning, setScanning] = useState(false);
+  const [result, setResult] = useState<BtScanResult>();
+  const [scanError, setScanError] = useState("");
+  const scan = async () => {
+    setScanning(true);
+    setScanError("");
+    try {
+      const data = await httpPost<BtScanResult>("/api/v1/bluetooth/scan", { seconds: 10 }, { timeoutMs: 40_000 });
+      setResult(data);
+    } catch {
+      setScanError(tr("蓝牙扫描失败"));
+    } finally {
+      setScanning(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-[length:var(--u5-fs-base)] font-medium">{tr("附近蓝牙设备")}</h3>
+        <button type="button" className="u5-btn u5-btn-secondary" disabled={scanning} onClick={() => void scan()}>
+          {scanning ? tr("扫描中…") : tr("扫描附近设备")}
+        </button>
+        {result && (
+          <span className="text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
+            {tr("扫到 {0} 台", result.devices.length)}
+            {result.controller ? ` · ${result.controller}` : ""}
+          </span>
+        )}
+      </div>
+      {scanError && <p role="status" className="text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{scanError}</p>}
+      {result && result.devices.length === 0 && !scanning && (
+        <p className="text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{tr("附近暂无蓝牙广播设备")}</p>
+      )}
+      {result && result.devices.length > 0 && (
+        <div className="divide-y divide-[var(--u5-hairline)]">
+          {result.devices.map((d) => (
+            <div key={d.mac} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[length:var(--u5-fs-sm)]">
+              <span className="font-medium">{d.name || tr("未知设备")}</span>
+              <span className="u5-mono text-[var(--u5-ink-3)]">{d.mac}</span>
+              <span className="u5-mono">{d.rssi != null ? `${d.rssi} dBm` : "—"}</span>
+              {d.connected && <span className="u5-badge">{tr("已连接")}</span>}
+              {d.paired && <span className="u5-badge">{tr("已配对")}</span>}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -117,6 +171,7 @@ export function BluetoothPanel() {
 
   return (
     <section className="flex flex-col gap-3 md:gap-4">
+      <BluetoothScanSection />
       {!compact ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
