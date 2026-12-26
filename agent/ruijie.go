@@ -72,12 +72,13 @@ type ruijieStatus struct {
 	MeshAPs    []meshAP         `json:"meshAps,omitempty"`
 }
 
-// meshAP is a Mesh sub-AP behind the main ZTE AP. Source is the main
-// AP's web topology (operator-verified); station attribution under a
-// sub-AP is not collected, so no terminals are claimed for it.
+// meshAP is a Mesh sub-AP behind the main ZTE AP (operator-confirmed);
+// station attribution under a sub-AP is not collected, so no terminals
+// are claimed for it.
 type meshAP struct {
 	ID         string `json:"id"`
 	Host       string `json:"host"`
+	MAC        string `json:"mac,omitempty"`
 	Label      string `json:"label"`
 	Model      string `json:"model,omitempty"`
 	ParentHost string `json:"parentHost"`

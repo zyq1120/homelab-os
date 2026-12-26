@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -233,7 +234,7 @@ func (a *Agent) zteStations(ctx context.Context) map[string]zteStation {
 		return c.cached
 	}
 	c.lastTry = time.Now()
-	cmds := []string{"wlandiagcli show stainfo 0", "wlandiagcli show stainfo 1"}
+	cmds := []string{"wlandiagcli show stainfo 0", "wlandiagcli show stainfo 1", "ubus call ahsapd.mesh getMeshTopology", "brctl showmacs br0"}
 	// Permanent factory login first; temp credentials via helper second.
 	out, err := telnetSession(ctx, host, "root", "Zte521", cmds)
 	if err != nil || !strings.Contains(out, "stainfo") {
@@ -250,12 +251,92 @@ func (a *Agent) zteStations(ctx context.Context) map[string]zteStation {
 	}
 	stations := parseZteStainfo(out, label, ssid)
 	for k, v := range stations { v.APHost = host; stations[k] = v }
+	// Sub-AP attribution without logging into the sub-APs: the main
+	// AP's ahsapd Mesh topology (IEEE 1905.1 via multiapd) lists each
+	// agent AP and its station count, and the bridge FDB shows which
+	// physical port each MAC arrives on. A sub-AP and the terminals
+	// behind it share one FDB port, so terminals on that port that
+	// are not local stations belong to that sub-AP. RSSI/band for
+	// sub-AP terminals are not exposed by the main AP (getStaInfo
+	// leaves them blank), so they stay unknown rather than invented.
+	for mac, st := range parseZteMeshStations(out, ssid) {
+		if _, local := stations[mac]; !local {
+			stations[mac] = st
+		}
+	}
 	if len(stations) == 0 && !strings.Contains(out, "stas hung") {
 		c.lastErr = "stainfo returned no stations"
 		return c.cached
 	}
 	c.cached, c.cachedAt, c.lastErr = stations, time.Now(), ""
 	return stations
+}
+
+
+type zteMeshNode struct {
+	Role   int    `json:"meshRole"`
+	IP     string `json:"ipAddress"`
+	MAC    string `json:"deviceMac"`
+	StaNum int    `json:"staNumber"`
+}
+
+// parseZteMeshStations extracts sub-AP terminal attribution from the
+// combined telnet output: ahsapd.mesh getMeshTopology JSON plus
+// `brctl showmacs br0` FDB lines ("port mac vlan islocal ageing").
+func parseZteMeshStations(out, ssid string) map[string]zteStation {
+	result := map[string]zteStation{}
+	start := strings.Index(out, `"meshTopology"`)
+	if start < 0 {
+		return result
+	}
+	// Find the JSON object enclosing meshTopology (ubus pretty-prints).
+	keyStart := strings.LastIndex(out[:start], `"ahsapd.mesh"`)
+	if keyStart < 0 {
+		return result
+	}
+	objStart := strings.LastIndex(out[:keyStart], "{")
+	if objStart < 0 {
+		return result
+	}
+	dec := json.NewDecoder(strings.NewReader(out[objStart:]))
+	var wrap struct {
+		Mesh struct {
+			Topology []zteMeshNode `json:"meshTopology"`
+		} `json:"ahsapd.mesh"`
+	}
+	if err := dec.Decode(&wrap); err != nil {
+		return result
+	}
+	// FDB: port -> MACs, and MAC -> port.
+	portMACs := map[string][]string{}
+	macPort := map[string]string{}
+	fdbRe := regexp.MustCompile(`(?m)^\s*(\d+)\s+([0-9a-fA-F:]{17})\s+\d+\s+(yes|no)\s+`)
+	for _, m := range fdbRe.FindAllStringSubmatch(out, -1) {
+		mac := strings.ToUpper(strings.ReplaceAll(m[2], ":", ""))
+		portMACs[m[1]] = append(portMACs[m[1]], mac)
+		macPort[mac] = m[1]
+	}
+	for _, node := range wrap.Mesh.Topology {
+		if node.Role == 1 || node.IP == "" {
+			continue // controller itself
+		}
+		apMAC := strings.ToUpper(node.MAC)
+		port, ok := macPort[apMAC]
+		if !ok {
+			continue
+		}
+		label := "中兴 Mesh 子 AP " + node.IP
+		for _, mac := range portMACs[port] {
+			if mac == apMAC {
+				continue
+			}
+			colon := mac[0:2] + ":" + mac[2:4] + ":" + mac[4:6] + ":" + mac[6:8] + ":" + mac[8:10] + ":" + mac[10:12]
+			result[colon] = zteStation{
+				MAC: colon, APLabel: label, APHost: node.IP, SSID: ssid,
+			}
+		}
+	}
+	return result
 }
 
 // applyZteAttribution merges AP station data into Ruijie terminals by MAC.
@@ -273,7 +354,9 @@ func applyZteAttribution(st *ruijieStatus, stations map[string]zteStation) int {
 		st.Terminals[i].APLabel = s.APLabel
 		st.Terminals[i].APHost = s.APHost
 		st.Terminals[i].Band = s.Band
-		st.Terminals[i].RSSI = strconv.Itoa(s.RSSI)
+		if s.RSSI != 0 {
+			st.Terminals[i].RSSI = strconv.Itoa(s.RSSI)
+		}
 		st.Terminals[i].LinkMbps = s.LinkMbps
 		if s.SSID != "" {
 			st.Terminals[i].SSID = s.SSID
@@ -302,14 +385,19 @@ func (a *Agent) zteMeshAPs(ctx context.Context) []meshAP {
 		if label == "" {
 			label = "中兴 Mesh 子 AP"
 		}
+		source := strings.TrimSpace(ch.Source)
+		if source == "" {
+			source = "用户确认"
+		}
 		pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		err := exec.CommandContext(pingCtx, "ping", "-c", "1", "-W", "1", "-I", iface, host).Run()
 		cancel()
 		out = append(out, meshAP{
 			ID: "zte-mesh-" + strings.ReplaceAll(host, ".", "-"),
-			Host: host, Label: label, Model: strings.TrimSpace(ch.Model),
+			Host: host, MAC: strings.ToLower(strings.TrimSpace(ch.MAC)),
+			Label: label, Model: strings.TrimSpace(ch.Model),
 			ParentHost: parent, Note: strings.TrimSpace(ch.Note),
-			Source: "主 AP Web 拓扑", Online: err == nil,
+			Source: source, Online: err == nil,
 		})
 	}
 	return out

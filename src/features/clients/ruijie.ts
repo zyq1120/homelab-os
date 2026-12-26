@@ -32,6 +32,7 @@ export interface RuijieStatus {
 export interface MeshAP {
   id: string;
   host: string;
+  mac?: string;
   label: string;
   model?: string;
   parentHost: string;
@@ -52,7 +53,7 @@ export function useRuijieStatus(): { clients: ClientDevice[]; wans: RuijieWAN[];
       httpGet<RuijieStatus>("/api/v1/ruijie/status")
         .then((d) => {
           if (!alive) return;
-          setState(d.ok ? { clients: ruijieToClients(d.terminals), wans: d.wans ?? [], terminals: d.terminals, meshAps: d.meshAps ?? [] } : { clients: [], wans: [], terminals: [], meshAps: [] });
+          setState(d.ok ? { clients: ruijieToClients(d.terminals, d.meshAps ?? []), wans: d.wans ?? [], terminals: d.terminals, meshAps: d.meshAps ?? [] } : { clients: [], wans: [], terminals: [], meshAps: [] });
         })
         .catch(() => alive && setState({ clients: [], wans: [], terminals: [], meshAps: [] }));
     };
@@ -69,14 +70,19 @@ export function useRuijieClients(): ClientDevice[] {
   return useRuijieStatus().clients;
 }
 
-export function ruijieToClients(terminals: RuijieTerminal[]): ClientDevice[] {
+export function ruijieToClients(terminals: RuijieTerminal[], meshAps: MeshAP[] = []): ClientDevice[] {
   const apHosts = new Set(terminals.filter((t) => t.apHost).map((t) => t.apHost));
+  // Operator-confirmed Mesh sub-APs, matched by MAC first (IPs drift).
+  const meshChildOf = (t: RuijieTerminal) =>
+    meshAps.find((m) => (m.mac && t.mac && m.mac.toLowerCase() === t.mac.toLowerCase()) || m.host === t.ip);
   return terminals
     // The R5C itself appears as a Ruijie LAN terminal (eth2); it is the
     // parent gateway, not a downstream device. Downstream router APs
     // (kind router-ap) stay in the list.
     .filter((t) => !t.name.toLowerCase().includes("istoreos"))
-    .map((t) => ({
+    .map((t) => {
+      const meshChild = meshChildOf(t);
+      return {
       id: `ruijie-${t.mac || t.ip}`,
       name: t.label || t.name,
       hostname: t.name,
@@ -92,15 +98,22 @@ export function ruijieToClients(terminals: RuijieTerminal[]): ClientDevice[] {
       linkSpeedMbps: t.linkMbps && t.linkMbps > 0 ? t.linkMbps : undefined,
       kind: (t.kind || "iot") as DeviceKind,
       connection: (t.apLabel ? (t.band === "5g" ? "wifi-7" : "wifi-6") : "wired-1g") as "wired-1g" | "wifi-6" | "wifi-7",
-      uplinkLabel:
-        t.kind === "router-ap"
+      uplinkLabel: meshChild
+        ? `锐捷下级 · Mesh 子 AP（经主 AP ${meshChild.parentHost}）· 发射 WiFi（终端归属未采集）`
+        : t.kind === "router-ap"
           ? apHosts.has(t.ip)
             ? "锐捷下级 · Mesh 主 AP · 发射 WiFi"
             : "锐捷下级 · 中兴 AP · 发射 WiFi（终端归属未采集）"
           : t.apLabel
             ? `锐捷下级 · 经${t.apLabel} ${t.band === "5g" ? "5G" : "2.4G"}${t.rssi ? ` ${t.rssi} dBm` : ""}`
             : "锐捷下级 · 经中兴 AP WiFi（归属未知）",
-      uplinkNodeId: t.apLabel ? ZTE_AP_NODE_ID : t.kind === "router-ap" && apHosts.has(t.ip) ? `${ZTE_AP_NODE_ID}-self` : "ruijie",
+      uplinkNodeId: meshChild
+        ? `${meshChild.id}-self`
+        : t.apLabel
+          ? ZTE_AP_NODE_ID
+          : t.kind === "router-ap" && apHosts.has(t.ip)
+            ? `${ZTE_AP_NODE_ID}-self`
+            : "ruijie",
       online: true,
       rxMbps: t.downBps / 1e6,
       txMbps: t.upBps / 1e6,
@@ -108,7 +121,8 @@ export function ruijieToClients(terminals: RuijieTerminal[]): ClientDevice[] {
       policy: "direct" as const,
       topApps: [],
       blockedAdsToday: 0,
-    }));
+      };
+    });
 }
 
 export const ZTE_AP_NODE_ID = "zte-e2633-ap";
@@ -137,16 +151,16 @@ export function withZteApNode(apNodes: ApRadioNode[], terminals: RuijieTerminal[
     clientsWired: 0,
     online: true,
   };
-  // Mesh sub-APs behind the main AP (from its web topology, via the
-  // agent). No station table is collected for them, so they carry no
-  // claimed terminals; the label says attribution is unknown.
+  // Operator-confirmed Mesh sub-APs behind the main AP (via the agent).
+  // No station table is collected for them, so they carry no claimed
+  // terminals; the label says attribution is unknown.
   const children: ApRadioNode[] = meshAps.map((m) => ({
     id: m.id,
     name: m.label,
     model: m.model ? `${m.model} Mesh` : "ZTE Mesh",
     location: `${m.host} · Mesh 回程 · 终端归属未知（${m.source}）${m.online ? "" : " · 当前无响应"}`,
     ip: m.host,
-    mac: "",
+    mac: m.mac ?? "",
     backhaul: "mesh",
     channel5g: "",
     channel24g: "",

@@ -93,3 +93,33 @@ func TestTelnetSessionWaitsForCommandOutput(t *testing.T) {
 		t.Fatalf("want 1 station parsed, got %d", len(got))
 	}
 }
+
+func TestParseZteMeshStations(t *testing.T) {
+	out := "ubus call ahsapd.mesh getMeshTopology\n" +
+		`{
+ "ahsapd.mesh": {
+  "meshTopology": [` +
+		`{"meshRole":1,"ipAddress":"192.168.110.14","deviceMac":"CC29BD39CC81","staNumber":11},` +
+		`{"meshRole":2,"ipAddress":"192.168.110.56","deviceMac":"08AA897C42A2","staNumber":2},` +
+		`{"meshRole":2,"ipAddress":"192.168.110.4","deviceMac":"8CDC02EDE7AC","staNumber":1}]}}` + "\n" +
+		"brctl showmacs br0\n" +
+		"  2     08:aa:89:7c:42:a2         0     no                 1.24\n" +
+		"  2     2c:dd:5f:19:f2:92         0     no                 0.04\n" +
+		"  2     84:0d:8e:46:71:52         0     no               109.80\n" +
+		"  1     8c:dc:02:ed:e7:ac         0     no                 0.93\n" +
+		"  1     60:7e:a4:86:a3:49         0     no                 1.74\n" +
+		"  5     58:b6:23:93:14:01         0     no                 2.53\n"
+	got := parseZteMeshStations(out, "HUAWEI-04097H")
+	if len(got) != 3 {
+		t.Fatalf("want 3 sub-AP stations, got %d: %v", len(got), got)
+	}
+	if got["2C:DD:5F:19:F2:92"].APHost != "192.168.110.56" {
+		t.Errorf(".56 station misattributed: %+v", got["2C:DD:5F:19:F2:92"])
+	}
+	if got["60:7E:A4:86:A3:49"].APHost != "192.168.110.4" {
+		t.Errorf(".4 station misattributed: %+v", got["60:7E:A4:86:A3:49"])
+	}
+	if _, ok := got["58:B6:23:93:14:01"]; ok {
+		t.Error("local wlan station must not be claimed by a sub-AP")
+	}
+}

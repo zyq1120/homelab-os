@@ -41,18 +41,20 @@ type ZteAPConfig struct {
 	PasswordFile string `json:"passwordFile,omitempty"` // default <dataDir>/zte.pass
 	HelperPath   string `json:"helperPath,omitempty"`   // default <dataDir>/zteonu
 	Iface        string `json:"iface,omitempty"`        // default eth2
-	// MeshChildren are sub-APs behind the main AP (verified in the main
-	// AP's web topology). Their station tables are not collected, so
-	// terminal attribution under them stays unknown; they exist so the
-	// topology shows the real Mesh hierarchy instead of a flat list.
+	// MeshChildren are sub-APs behind the main AP (operator-confirmed).
+	// Their station tables are not collected, so terminal attribution
+	// under them stays unknown; they exist so the topology shows the
+	// real Mesh hierarchy instead of a flat list.
 	MeshChildren []ZteMeshChild `json:"meshChildren,omitempty"`
 }
 
 type ZteMeshChild struct {
-	Host  string `json:"host"`
-	Label string `json:"label,omitempty"`
-	Model string `json:"model,omitempty"`
-	Note  string `json:"note,omitempty"`
+	Host   string `json:"host"`
+	MAC    string `json:"mac,omitempty"`
+	Label  string `json:"label,omitempty"`
+	Model  string `json:"model,omitempty"`
+	Note   string `json:"note,omitempty"`
+	Source string `json:"source,omitempty"`
 }
 
 // ProxyViewConfig describes how the console presents this site's proxy groups.
