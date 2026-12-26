@@ -77,55 +77,12 @@ export function HardwarePortsSection({
 
       <div className="flex w-full items-center justify-center rounded-[var(--u5-r-panel)] bg-[var(--u5-subtle)] py-3">
         <div className="flex flex-col items-center gap-2">
-          <R5CChassis size={300} ports={ports} />
-          <div className="flex items-end gap-3">
-            {ports.map((p) => (
-              <button key={p.id} type="button" onClick={() => onSelectPort(p.id)} aria-pressed={activePort?.id === p.id}
-                className={`flex flex-col items-center gap-1 rounded-[var(--u5-r-ctrl)] px-3 py-2 ${activePort?.id === p.id ? "bg-[var(--u5-selected)]" : "hover:bg-[var(--u5-hover)]"}`}>
-                <PortSocketSvg up={p.status !== "down"} speedMbps={p.speedMbps} selected={activePort?.id === p.id} />
-                <span className="u5-mono text-[length:var(--u5-fs-xs)] font-semibold uppercase">{p.id}</span>
-                <span className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{p.id === "eth0" ? "WAN" : p.id === "eth1" ? "LAN" : tr("USB 网卡")}</span>
-              </button>
-            ))}
-          </div>
+          <R5CChassis size={380} ports={ports} interactive selectedPort={activePort?.id} onSelectPort={onSelectPort} />
           <div className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{tr("USB-C 电源 · HDMI · USB 3.0 · microSD")}</div>
         </div>
       </div>
 
       <div className="flex flex-col gap-2">
-          <div className="grid min-h-[84px] w-full grid-cols-3 items-center gap-1.5 lg:hidden" role="group" aria-label={tr("R5C 物理网口")}>
-            {ports.map((p) => {
-              const isSelected = activePort?.id === p.id;
-              const up = p.status !== "down";
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => onSelectPort(p.id)}
-                  aria-pressed={isSelected}
-                  className={`flex h-[74px] flex-col items-center justify-center gap-1 rounded-[var(--u5-r-ctrl)] px-1 py-1.5 text-center transition ${
-                    isSelected ? "bg-[var(--u5-selected)]" : "bg-transparent hover:bg-[var(--u5-hover)]"
-                  }`}
-                >
-                  <span
-                    className={`u5-mono text-[length:var(--u5-fs-xs)] font-semibold uppercase leading-none ${
-                      isSelected ? "text-[var(--u5-blue)]" : up ? "text-[var(--u5-ink)]" : "text-[var(--u5-ink-3)]"
-                    }`}
-                  >
-                    {p.id}
-                  </span>
-                  <PortSocketSvg up={up} speedMbps={p.speedMbps} selected={isSelected} />
-                  <span
-                    className={`u5-mono text-[length:var(--u5-fs-xs)] font-medium leading-none ${
-                      up ? "text-[var(--u5-ink)]" : "text-[var(--u5-ink-3)]"
-                    }`}
-                  >
-                    {p.status === "up-2.5g" ? "2.5G" : p.status === "up-1g" ? "1G" : tr("未连接##网口")}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
 
         <div className="flex min-h-[42px] items-center border-t border-[var(--u5-hairline)] pt-2.5">
           {activePort ? (

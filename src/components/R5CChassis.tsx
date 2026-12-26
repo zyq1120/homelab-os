@@ -29,18 +29,25 @@ function ledColor(port?: EthernetPort): string {
 export function R5CChassis({
   size = 212,
   ports,
+  interactive = false,
+  selectedPort,
+  onSelectPort,
 }: {
   size?: number;
   ports?: EthernetPort[];
   leads?: boolean;
+  interactive?: boolean;
+  selectedPort?: string;
+  onSelectPort?: (id: string) => void;
 }) {
-  const h = Math.round(size * (340 / 460));
+  const vbH = interactive ? 420 : 340;
+  const h = Math.round(size * (vbH / 460));
   const eth2 = ports?.find((q) => q.id.toLowerCase() === "eth2");
   const eth2Up = Boolean(eth2 && eth2.status !== "down" && eth2.status !== "standby");
   const fins = Array.from({ length: 25 }, (_, i) => 40 + i * 11.2);
   return (
     <svg
-      viewBox="0 0 460 340"
+      viewBox={`0 0 460 ${vbH}`}
       width={size}
       height={h}
       role="img"
@@ -118,8 +125,12 @@ export function R5CChassis({
       {PORTS.map((p) => {
         const port = ports?.find((q) => q.id.toLowerCase() === p.id);
         const up = Boolean(port && port.status !== "down" && port.status !== "standby");
+        const selected = interactive && selectedPort?.toLowerCase() === p.id;
         return (
-          <g key={p.id}>
+          <g key={p.id} onClick={interactive ? () => onSelectPort?.(p.id) : undefined}
+            style={interactive ? { cursor: "pointer" } : undefined} role={interactive ? "button" : undefined}
+            aria-label={interactive ? `${p.label} ${p.id}` : undefined}>
+            {selected && <rect x={p.x - 38} y="155" width="76" height="108" rx="8" fill="none" stroke="#3b82f6" strokeWidth="2.5" />}
             <rect x={p.x - 31} y="162" width="62" height="58" rx="3" fill="url(#r5c-shield)" stroke="#6b727c" strokeWidth="1.2" />
             <rect x={p.x - 26} y="167" width="52" height="48" rx="2" fill="#14171c" />
             {Array.from({ length: 8 }, (_, i) => (
@@ -133,6 +144,14 @@ export function R5CChassis({
             <text x={p.x} y="253" textAnchor="middle" fontSize="9" fill="#aeb6c0">
               {p.id} {up && port ? (port.speedMbps >= 1000 ? `${port.speedMbps / 1000}G` : `${port.speedMbps}M`) : "未连接"}
             </text>
+            {interactive && up && (
+              <g pointerEvents="none">
+                <rect x={p.x - 17} y="188" width="34" height="30" rx="3" fill={p.id === "eth0" ? "#16a34a" : "#2563eb"} opacity="0.92" />
+                <path d={`M ${p.x - 11} 218 L ${p.x + 11} 218 L ${p.x + 7} 240 L ${p.x - 7} 240 Z`} fill={p.id === "eth0" ? "#15803d" : "#1d4ed8"} />
+                <path d={`M ${p.x} 240 C ${p.x} 300, ${p.x + (p.id === "eth0" ? 26 : -26)} 330, ${p.x + (p.id === "eth0" ? 34 : -34)} 412`} fill="none"
+                  stroke={p.id === "eth0" ? "#22c55e" : "#3b82f6"} strokeWidth={selected ? 11 : 8} strokeLinecap="round" opacity="0.9" />
+              </g>
+            )}
           </g>
         );
       })}
@@ -146,14 +165,33 @@ export function R5CChassis({
       <text x="277" y="230" textAnchor="middle" fontSize="10" fontWeight="600" fill="#e3e8ed">HDMI</text>
       <text x="277" y="247" textAnchor="middle" fontSize="10" fontWeight="600" fill="#e3e8ed">MASK</text>
 
-      {/* USB external NIC, separate from the chassis */}
-      <rect x="128" y="290" width="56" height="38" rx="5" fill="#14171c" stroke="#7d858f" strokeWidth="1.5" strokeDasharray="5 4" />
-      <circle cx="140" cy="317" r="4" fill={ledColor(eth2)} />
-      <circle cx="172" cy="317" r="4" fill={eth2Up ? "#fbbf24" : "#3f454d"} />
-      <text x="196" y="307" fontSize="11" fontWeight="600" fill="currentColor">eth2 USB 外接网卡</text>
-      <text x="196" y="324" fontSize="10" fill="currentColor" opacity="0.65">
-        {eth2Up && eth2 ? (eth2.speedMbps >= 1000 ? `${eth2.speedMbps / 1000}G 已连接` : `${eth2.speedMbps}M 已连接`) : "未连接"}
-      </text>
+      {/* USB NIC on a cable led out from behind the chassis */}
+      {interactive ? (
+        <g onClick={() => onSelectPort?.("eth2")} style={{ cursor: "pointer" }} role="button" aria-label="eth2 USB 网卡">
+          <path d="M 392 150 C 440 190, 438 250, 402 292" fill="none" stroke="#9aa2ab" strokeWidth="5" strokeLinecap="round" />
+          {selectedPort?.toLowerCase() === "eth2" && <rect x="316" y="282" width="112" height="74" rx="10" fill="none" stroke="#3b82f6" strokeWidth="2.5" />}
+          <rect x="326" y="292" width="92" height="54" rx="8" fill="#1f242b" stroke="#7d858f" strokeWidth="1.5" />
+          <rect x="352" y="302" width="42" height="34" rx="3" fill="url(#r5c-shield)" stroke="#6b727c" />
+          <rect x="357" y="307" width="32" height="24" rx="2" fill="#14171c" />
+          <circle cx="338" cy="334" r="4" fill={ledColor(eth2)} />
+          <circle cx="406" cy="334" r="4" fill={eth2Up ? "#fbbf24" : "#3f454d"} />
+          {eth2Up && <path d="M 373 336 C 373 372, 356 388, 350 412" fill="none" stroke="#eab308" strokeWidth={selectedPort?.toLowerCase() === "eth2" ? 11 : 8} strokeLinecap="round" opacity="0.9" />}
+          <text x="372" y="366" textAnchor="middle" fontSize="11" fontWeight="600" fill="currentColor">eth2 USB 网卡</text>
+          <text x="372" y="382" textAnchor="middle" fontSize="10" fill="currentColor" opacity="0.65">
+            {eth2Up && eth2 ? (eth2.speedMbps >= 1000 ? `${eth2.speedMbps / 1000}G 已连接` : `${eth2.speedMbps}M 已连接`) : "未连接"}
+          </text>
+        </g>
+      ) : (
+        <g>
+          <rect x="128" y="290" width="56" height="38" rx="5" fill="#14171c" stroke="#7d858f" strokeWidth="1.5" strokeDasharray="5 4" />
+          <circle cx="140" cy="317" r="4" fill={ledColor(eth2)} />
+          <circle cx="172" cy="317" r="4" fill={eth2Up ? "#fbbf24" : "#3f454d"} />
+          <text x="196" y="307" fontSize="11" fontWeight="600" fill="currentColor">eth2 USB 外接网卡</text>
+          <text x="196" y="324" fontSize="10" fill="currentColor" opacity="0.65">
+            {eth2Up && eth2 ? (eth2.speedMbps >= 1000 ? `${eth2.speedMbps / 1000}G 已连接` : `${eth2.speedMbps}M 已连接`) : "未连接"}
+          </text>
+        </g>
+      )}
     </svg>
   );
 }
