@@ -54,8 +54,18 @@
   .ui-panel { scroll-margin-top: calc(56px + env(safe-area-inset-top)); }
 }
 
+/* R5C RJ45 activity LEDs: square-wave blink, duration set inline from
+   live port throughput (green/yellow offset by half a period). */
+@keyframes r5cLedBlink {
+  0%, 45% { opacity: 1; }
+  50%, 95% { opacity: 0.12; }
+  100% { opacity: 1; }
+}
+.r5c-led-blink { animation-name: r5cLedBlink; animation-timing-function: linear; animation-iteration-count: infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   .status-pulse-ring { animation: none !important; }
+  .r5c-led-blink { animation: none !important; opacity: 1; }
 }
 
 .network-change[open] {

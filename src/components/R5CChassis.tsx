@@ -29,6 +29,27 @@ function ledColor(port?: EthernetPort): string {
   return "#fbbf24";
 }
 
+// Activity blink period from live rx+tx: idle/missing rates stay lit
+// steady, traffic blinks faster with throughput, capped at 2.5 Hz.
+function blinkPeriod(port?: EthernetPort): number | null {
+  if (!port || port.status === "down" || port.status === "standby") return null;
+  if (port.ratesValid === false || port.rxMbps == null || port.txMbps == null) return null;
+  const total = port.rxMbps + port.txMbps;
+  if (total <= 0.001) return null;
+  const hz = Math.min(2.5, 0.8 + 0.7 * Math.log10(1 + total * 100));
+  return 1 / hz;
+}
+
+function PortLed({ cx, cy, r, fill, period, phase = 0 }: {
+  cx: number; cy: number; r: number; fill: string; period: number | null; phase?: number;
+}) {
+  if (!period) return <circle cx={cx} cy={cy} r={r} fill={fill} />;
+  return (
+    <circle cx={cx} cy={cy} r={r} fill={fill} className="r5c-led-blink"
+      style={{ animationDuration: `${period.toFixed(2)}s`, animationDelay: `${(-period * phase).toFixed(2)}s` }} />
+  );
+}
+
 export function R5CChassis({
   size = 212,
   ports,
@@ -135,8 +156,8 @@ export function R5CChassis({
             {Array.from({ length: 8 }, (_, i) => (
               <line key={i} x1={p.x - 20 + i * 5.8} y1="171" x2={p.x - 20 + i * 5.8} y2="183" stroke="#c9a227" strokeWidth="2.1" />
             ))}
-            <circle cx={p.x - 20} cy="208" r="4" fill={ledColor(port)} />
-            <circle cx={p.x + 20} cy="208" r="4" fill={up ? "#fbbf24" : "#3f454d"} />
+            <PortLed cx={p.x - 20} cy={208} r={4} fill={ledColor(port)} period={blinkPeriod(port)} />
+            <PortLed cx={p.x + 20} cy={208} r={4} fill={up ? "#fbbf24" : "#3f454d"} period={blinkPeriod(port)} phase={0.5} />
             {interactive && up && (
               <g pointerEvents="none">
                 <rect x={p.x - 17} y="188" width="34" height="30" rx="3" fill={p.id === "eth0" ? "#16a34a" : "#2563eb"} opacity="0.92" />
@@ -167,8 +188,8 @@ export function R5CChassis({
           {Array.from({ length: 8 }, (_, i) => (
             <line key={i} x1={371 + i * 4.4} y1="307" x2={371 + i * 4.4} y2="316" stroke="#c9a227" strokeWidth="1.8" />
           ))}
-          <circle cx="372" cy="330" r="3.5" fill={ledColor(eth2)} />
-          <circle cx="400" cy="330" r="3.5" fill={eth2Up ? "#fbbf24" : "#3f454d"} />
+          <PortLed cx={372} cy={330} r={3.5} fill={ledColor(eth2)} period={blinkPeriod(eth2)} />
+          <PortLed cx={400} cy={330} r={3.5} fill={eth2Up ? "#fbbf24" : "#3f454d"} period={blinkPeriod(eth2)} phase={0.5} />
           {eth2Up && <path d="M 386 340 C 386 372, 376 390, 372 412" fill="none" stroke="#eab308" strokeWidth={selectedPort?.toLowerCase() === "eth2" ? 11 : 8} strokeLinecap="round" opacity="0.9" />}
         </g>
       ) : (
@@ -176,8 +197,8 @@ export function R5CChassis({
           <path d="M 300 262 C 300 292, 240 300, 196 308" fill="none" stroke="#3a4048" strokeWidth="5" strokeLinecap="round" />
           <rect x="150" y="292" width="44" height="38" rx="4" fill="url(#r5c-shield)" stroke="#6b727c" strokeWidth="1.2" />
           <rect x="155" y="297" width="34" height="28" rx="2" fill="#14171c" />
-          <circle cx="160" cy="320" r="3.5" fill={ledColor(eth2)} />
-          <circle cx="184" cy="320" r="3.5" fill={eth2Up ? "#fbbf24" : "#3f454d"} />
+          <PortLed cx={160} cy={320} r={3.5} fill={ledColor(eth2)} period={blinkPeriod(eth2)} />
+          <PortLed cx={184} cy={320} r={3.5} fill={eth2Up ? "#fbbf24" : "#3f454d"} period={blinkPeriod(eth2)} phase={0.5} />
         </g>
       )}
     </svg>
