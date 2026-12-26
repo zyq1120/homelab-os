@@ -41,7 +41,7 @@ export interface TopoNode {
   badge?: string;
   badgeColor?: string;
   badgeIcon?: "personal" | "media" | "iot" | "wired" | "wifi";
-  kind: "isp" | "gateway" | "ap" | "mesh" | "ssid" | DeviceKind;
+  kind: "isp" | "gateway" | "ap" | "mesh" | "zte-e2633" | "zte-e1600" | "zte-e1610" | "ruijie-eg105g" | "ssid" | DeviceKind;
   carrierId?: string;
   rxMbps?: number;
   txMbps?: number;

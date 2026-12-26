@@ -12,7 +12,7 @@ import type { ApRadioNode, ClientDevice, NetworkSnapshot } from "../../types/net
 import { formatClientRate } from "../../engine/formatters";
 import { wifiSignalTextClass } from "../../lib/signalTone";
 import { IspCarrierLogo } from "../IspCarrierLogo";
-import { HardwareGlyph } from "../HardwareGlyph";
+import { HardwareGlyph, zteApGlyphKind } from "../HardwareGlyph";
 import { TopologyCanvasView } from "../../features/topology/TopologyCanvasView";
 import { formatCompactApLabel } from "../../features/topology/floorplan/floorplanCalc";
 import {
@@ -268,7 +268,7 @@ function MobileApBranchCard({
       <div className="u5-m-card">
         <div className="flex min-h-[60px] items-center gap-2.5 px-3.5 py-2.5">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center">
-            <HardwareGlyph kind={branch.isMesh ? "mesh" : "ap"} size="sm" />
+            <HardwareGlyph kind={zteApGlyphKind(`${branch.ap.name} ${branch.ap.model}`) ?? (branch.isMesh ? "mesh" : "ap")} size="sm" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">

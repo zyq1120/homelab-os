@@ -1,6 +1,7 @@
 import { tr } from "../../i18n/index.ts";
 import type { ApRadioNode, ClientDevice, NetworkSnapshot } from "../../types/network";
 import { phoneTree } from "../../components/observe/topologyLayout";
+import { zteApGlyphKind } from "../../components/HardwareGlyph";
 import {
   buildBuckets,
   formatClientLinkTag,
@@ -219,7 +220,7 @@ function makeApNode(branch: ApBranchModel, x: number, y: number): TopoNode {
     y,
     title: branch.ap.name || branch.ap.id,
     subtitle: [branch.ap.ip, branch.ap.online ? "" : tr("离线")].filter(Boolean).join(" · ") || branch.ap.location || undefined,
-    kind: branch.isMesh ? "mesh" : "ap",
+    kind: zteApGlyphKind(`${branch.ap.name} ${branch.ap.model}`) ?? (branch.isMesh ? "mesh" : "ap"),
     rxMbps: branch.rxMbps,
     txMbps: branch.txMbps,
     online: branch.ap.online,
