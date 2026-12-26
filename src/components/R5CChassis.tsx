@@ -7,8 +7,11 @@ import type { EthernetPort } from "../types/network";
 // Photo layout: USB-C/5V silk above the USB-C port, RESET silk below
 // it, two silver-shielded RJ45 (LAN eth1, WAN eth0) with labels below,
 // vertical HDMI at the front right edge with HDMI/MASK silk below.
-// Right side: round power button above the microSD slot.
-// eth2 is a USB external NIC drawn separately below the chassis.
+// Right side: round power button above the microSD slot (R5CC-01).
+// The two USB 3.0 Type-A sockets are on the BACK face with the
+// SYS/WAN/LAN/WL LEDs between them (R5CC-03), not visible in this
+// 3/4 view: the eth2 USB NIC cable emerges from behind the rear
+// corner next to the microSD side and runs down to the NIC.
 // Port LEDs follow live telemetry negotiation state.
 const PORTS = [
   { id: "eth1", label: "LAN", x: 138 },
@@ -91,14 +94,6 @@ export function R5CChassis({
         <circle cx="58" cy="40" r="11" fill="#2b3037" stroke="#6b727c" strokeWidth="1.6" />
         <rect x="40" y="72" width="36" height="7" rx="3.5" fill="#14171c" stroke="#6b727c" strokeWidth="1.3" />
         <text x="58" y="96" textAnchor="middle" fontSize="9" fill="#aeb6c0">microSD</text>
-        {/* rear panel edge: two USB 3.0 Type-A host sockets */}
-        {[30, 54].map((y) => (
-          <g key={y}>
-            <rect x="90" y={y} width="23" height="16" rx="2" fill="url(#r5c-shield)" stroke="#6b727c" strokeWidth="1.1" />
-            <rect x="93" y={y + 3} width="17" height="10" rx="1" fill="#14171c" />
-            <rect x="93" y={y + 3} width="17" height="4.5" fill="#2563eb" />
-          </g>
-        ))}
       </g>
 
       {/* top lid cooling fins running front-to-back */}
@@ -176,11 +171,14 @@ export function R5CChassis({
       {/* USB NIC on a cable led out from behind the chassis */}
       {interactive ? (
         <g onClick={() => onSelectPort?.("eth2")} style={{ cursor: "pointer" }} role="button" aria-label="eth2 USB 网卡">
-          {/* USB-A plug in the upper rear socket, cable down the right side into the NIC */}
-          <path d="M 441 131 C 455 185, 452 258, 420 314" fill="none" stroke="#3a4048" strokeWidth="6" strokeLinecap="round" />
-          <path d="M 441 131 C 455 185, 452 258, 420 314" fill="none" stroke="#9aa2ab" strokeWidth="2" strokeLinecap="round" opacity="0.55" />
-          <polygon points="400,136 438,121 443,137 405,152" fill="#1f242b" stroke="#7d858f" strokeWidth="1.4" strokeLinejoin="round" />
-          <polygon points="400,136 412,131 417,147 405,152" fill="url(#r5c-shield)" stroke="#6b727c" strokeWidth="1" />
+          {/* USB-A plug sits in a back-face socket (hidden in this view,
+              R5CC-03); only its rear corner peeks past the microSD side,
+              cable runs down behind the right face into the NIC */}
+          <path d="M 424 118 C 448 170, 450 252, 420 314" fill="none" stroke="#3a4048" strokeWidth="6" strokeLinecap="round" />
+          <path d="M 424 118 C 448 170, 450 252, 420 314" fill="none" stroke="#9aa2ab" strokeWidth="2" strokeLinecap="round" opacity="0.55" />
+          <polygon points="402,104 430,112 424,128 398,118" fill="#1f242b" stroke="#7d858f" strokeWidth="1.4" strokeLinejoin="round" />
+          <text x="446" y="104" textAnchor="middle" fontSize="9" fill="currentColor" opacity="0.65">背面</text>
+          <text x="446" y="116" textAnchor="middle" fontSize="9" fill="currentColor" opacity="0.65">USB 3.0</text>
           {selectedPort?.toLowerCase() === "eth2" && <rect x="316" y="282" width="112" height="74" rx="10" fill="none" stroke="#3b82f6" strokeWidth="2.5" />}
           <rect x="326" y="292" width="92" height="54" rx="8" fill="#1f242b" stroke="#7d858f" strokeWidth="1.5" />
           <rect x="336" y="302" width="42" height="34" rx="3" fill="url(#r5c-shield)" stroke="#6b727c" />
