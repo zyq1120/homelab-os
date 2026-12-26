@@ -221,7 +221,7 @@ export function filterTopologyClients(
     .filter(
       (c) =>
         (c.online ? opts.showOnline : opts.showOffline) &&
-        (c.uplinkNodeId === "ruijie" || (c.kind !== "router-ap" && c.kind !== "mesh-ap")),
+        (c.uplinkNodeId === "ruijie" || c.uplinkNodeId === "zte-e2633-ap" || (c.kind !== "router-ap" && c.kind !== "mesh-ap")),
     )
     .filter((c) => {
       if (opts.onlyActiveRate) {

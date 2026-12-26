@@ -47,6 +47,7 @@ type ruijieTerminal struct {
 	SSID        string `json:"ssid,omitempty"`
 	RSSI        string `json:"rssi,omitempty"`
 	APLabel     string `json:"apLabel,omitempty"`
+	APHost      string `json:"apHost,omitempty"`
 	Band        string `json:"band,omitempty"`
 	LinkMbps    int    `json:"linkMbps,omitempty"`
 	UpBps       int64  `json:"upBps"`

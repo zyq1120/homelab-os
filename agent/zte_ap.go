@@ -36,6 +36,7 @@ type zteStation struct {
 	LinkMbps  int
 	Mode      string
 	APLabel   string
+	APHost    string
 	SSID      string
 }
 
@@ -248,6 +249,7 @@ func (a *Agent) zteStations(ctx context.Context) map[string]zteStation {
 		}
 	}
 	stations := parseZteStainfo(out, label, ssid)
+	for k, v := range stations { v.APHost = host; stations[k] = v }
 	if len(stations) == 0 && !strings.Contains(out, "stas hung") {
 		c.lastErr = "stainfo returned no stations"
 		return c.cached
@@ -269,6 +271,7 @@ func applyZteAttribution(st *ruijieStatus, stations map[string]zteStation) int {
 		}
 		matched++
 		st.Terminals[i].APLabel = s.APLabel
+		st.Terminals[i].APHost = s.APHost
 		st.Terminals[i].Band = s.Band
 		st.Terminals[i].RSSI = strconv.Itoa(s.RSSI)
 		st.Terminals[i].LinkMbps = s.LinkMbps

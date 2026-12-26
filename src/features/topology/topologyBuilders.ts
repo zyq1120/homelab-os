@@ -394,7 +394,7 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
         // second WAN into the R5C LAN (1:1 load balance), and the USB
         // NIC collection link into its LAN. Port state comes from the
         // known wiring; rates are the live eWeb dual-WAN counters.
-        apNode.subtitle = tr("双 WAN 1:1 · 中兴 AP 发射 WiFi · 终端归属未知");
+        apNode.subtitle = tr("双 WAN 1:1 · 中兴 Mesh AP 发射 WiFi");
         const wanDirect = rjWans.find((w) => w.id === "wan");
         const wanViaR5c = rjWans.find((w) => w.id === "wan1");
         if (wanDirect) {
@@ -420,8 +420,12 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
         pushEdge(`e-collect-${branch.ap.id}`, gw, apNode, gwOut + 18, isVertical ? 56 : 48,
           undefined, undefined, false, tr("eth2 ↔ 锐捷 LAN 采集"), true);
       } else {
+        // ZTE Mesh AP sits behind the Ruijie gateway, not the R5C:
+        // draw its uplink from the Ruijie node when present.
+        const parent = branch.ap.id === "zte-e2633-ap" ? outNodes.find((n) => n.id === "ruijie") : undefined;
         outNodes.push(apNode);
-        pushEdge(`e-gw-${branch.ap.id}`, gw, apNode, gwOut, isVertical ? 38 : 30, branch.rxMbps, branch.txMbps, branch.isMesh);
+        pushEdge(`e-gw-${branch.ap.id}`, parent ?? gw, apNode, gwOut, isVertical ? 38 : 30, branch.rxMbps, branch.txMbps, branch.isMesh,
+          parent ? tr("锐捷 LAN ↔ 中兴 Mesh") : undefined);
       }
       for (const sl of bucketLayouts) {
         const sp = pt(apSsidDepth, sl.center);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ClientDevice, DeviceKind } from "../../types/network";
+import type { ApRadioNode, ClientDevice, DeviceKind } from "../../types/network";
 import { httpGet } from "../../lib/http";
 
 export interface RuijieTerminal {
@@ -14,6 +14,7 @@ export interface RuijieTerminal {
   ssid?: string;
   rssi?: string;
   apLabel?: string;
+  apHost?: string;
   band?: string;
   linkMbps?: number;
   upBps: number;
@@ -31,17 +32,17 @@ export interface RuijieStatus {
 // local eWeb API. They merge into the ordinary device list / topology as
 // regular terminals whose uplink is the Ruijie node; no special panel.
 export interface RuijieWAN { id: string; label: string; upBps: number; downBps: number }
-export function useRuijieStatus(): { clients: ClientDevice[]; wans: RuijieWAN[] } {
-  const [state, setState] = useState<{ clients: ClientDevice[]; wans: RuijieWAN[] }>({ clients: [], wans: [] });
+export function useRuijieStatus(): { clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[] } {
+  const [state, setState] = useState<{ clients: ClientDevice[]; wans: RuijieWAN[]; terminals: RuijieTerminal[] }>({ clients: [], wans: [], terminals: [] });
   useEffect(() => {
     let alive = true;
     const load = () => {
       httpGet<RuijieStatus>("/api/v1/ruijie/status")
         .then((d) => {
           if (!alive) return;
-          setState(d.ok ? { clients: ruijieToClients(d.terminals), wans: d.wans ?? [] } : { clients: [], wans: [] });
+          setState(d.ok ? { clients: ruijieToClients(d.terminals), wans: d.wans ?? [], terminals: d.terminals } : { clients: [], wans: [], terminals: [] });
         })
-        .catch(() => alive && setState({ clients: [], wans: [] }));
+        .catch(() => alive && setState({ clients: [], wans: [], terminals: [] }));
     };
     load();
     const t = setInterval(load, 5000);
@@ -57,6 +58,7 @@ export function useRuijieClients(): ClientDevice[] {
 }
 
 export function ruijieToClients(terminals: RuijieTerminal[]): ClientDevice[] {
+  const apHosts = new Set(terminals.filter((t) => t.apHost).map((t) => t.apHost));
   return terminals
     // The R5C itself appears as a Ruijie LAN terminal (eth2); it is the
     // parent gateway, not a downstream device. Downstream router APs
@@ -84,7 +86,7 @@ export function ruijieToClients(terminals: RuijieTerminal[]): ClientDevice[] {
           : t.apLabel
             ? `锐捷下级 · 经${t.apLabel} ${t.band === "5g" ? "5G" : "2.4G"}${t.rssi ? ` ${t.rssi} dBm` : ""}`
             : "锐捷下级 · 经中兴 AP WiFi（归属未知）",
-      uplinkNodeId: "ruijie",
+      uplinkNodeId: t.apLabel ? ZTE_AP_NODE_ID : t.kind === "router-ap" && apHosts.has(t.ip) ? `${ZTE_AP_NODE_ID}-self` : "ruijie",
       online: true,
       rxMbps: t.downBps / 1e6,
       txMbps: t.upBps / 1e6,
@@ -93,4 +95,33 @@ export function ruijieToClients(terminals: RuijieTerminal[]): ClientDevice[] {
       topApps: [],
       blockedAdsToday: 0,
     }));
+}
+
+export const ZTE_AP_NODE_ID = "zte-e2633-ap";
+
+// The attributed ZTE Mesh AP is a real topology level between the Ruijie
+// gateway and its stations; synthesize its AP node from the attribution
+// data so stations hang under it instead of directly under Ruijie.
+export function withZteApNode(apNodes: ApRadioNode[], terminals: RuijieTerminal[]): ApRadioNode[] {
+  const attributed = terminals.filter((t) => t.apLabel);
+  if (attributed.length === 0 || apNodes.some((a) => a.id === ZTE_AP_NODE_ID)) return apNodes;
+  const host = attributed.find((t) => t.apHost)?.apHost ?? "";
+  const apSelf = terminals.find((t) => t.kind === "router-ap" && host && t.ip === host);
+  const node: ApRadioNode = {
+    id: ZTE_AP_NODE_ID,
+    name: attributed[0].apLabel ?? "ZTE AP",
+    model: "ZTE Mesh",
+    location: host,
+    ip: host,
+    mac: apSelf?.mac ?? "",
+    backhaul: "mesh",
+    channel5g: "",
+    channel24g: "",
+    clients5g: attributed.filter((t) => t.band === "5g").length,
+    clients24g: attributed.filter((t) => t.band === "2.4g").length,
+    clientsIot: 0,
+    clientsWired: 0,
+    online: true,
+  };
+  return [...apNodes, node];
 }
