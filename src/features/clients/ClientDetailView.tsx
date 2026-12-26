@@ -22,7 +22,7 @@ import { ClientDetailDesktopShell } from "./ClientDetailDesktopShell";
 import { HostServicesCard } from "../../components/services/HostServicesCard";
 import { formatBandLabel, formatPolicyLabel } from "./useClientsHistory";
 import type { AuditWindow } from "./useClientLogs";
-import { useRuijieStatus, type RuijieTerminal } from "./ruijie";
+import { mergeRuijieClients, useRuijieStatus, withZteApNode, type RuijieTerminal } from "./ruijie";
 import { HardwareGlyph, clientGlyphKind } from "../../components/HardwareGlyph";
 
 // Router-class devices (Ruijie gateway, Mesh main/sub APs) carry far
@@ -672,8 +672,8 @@ function ClientGovernanceSection({
 }
 
 export function ClientDetailView({
-  client,
-  snap,
+  client: rawClient,
+  snap: rawSnap,
   compact,
   editingAlias,
   aliasFormSlot,
@@ -696,6 +696,18 @@ export function ClientDetailView({
   onModalTabChange,
   onWindowChange,
 }: ClientDetailViewProps) {
+  // Telemetry rows for Ruijie-downstream devices only know the Ruijie
+  // aggregate uplink; the measured Mesh attribution (which AP serves
+  // this station, apHost .14/.4/.56) lives in the Ruijie endpoint.
+  // Overlay it here so the header and path strip show the real chain
+  // station → serving AP → main AP → Ruijie → dual WAN, and synthesize
+  // the ZTE AP nodes the snapshot lacks.
+  const ruijie = useRuijieStatus();
+  const client = mergeRuijieClients([rawClient], ruijie.clients)[0] ?? rawClient;
+  const snap: NetworkSnapshot = {
+    ...rawSnap,
+    apNodes: withZteApNode(rawSnap.apNodes ?? [], ruijie.terminals, ruijie.meshAps),
+  };
   const bandLabel = formatBandLabel(client);
   const policyLabel = formatPolicyLabel(client.policy);
 

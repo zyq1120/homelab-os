@@ -101,32 +101,34 @@ export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps)
     linkTone: client.online ? ("ok" as const) : ("muted" as const),
     linkClass: hasSignal ? wifiSignalTextClass(client.signalDbm) : undefined,
   };
-  const downstreamNodes = downstream
-    ? [
-        selfNode,
-        ...(isSubAp
-          ? [{
-              icon: (size: "sm" | "md") => <HardwareGlyph kind="zte-e2633" size={size} />,
-              title: mainApNode?.name || tr("中兴 E2633 主 AP"),
-              sub: [parentHost],
-              linkNext: tr("有线接锐捷 LAN"),
-              tone: "ok" as const,
-              linkTone: "ok" as const,
-            }]
-          : !isMainAp && client.uplinkNodeId !== "ruijie"
-            ? [{
-                icon: (size: "sm" | "md") => <HardwareGlyph kind={zteApGlyphKind(`${matchedAp?.name ?? ""} ${matchedAp?.model ?? ""}`) ?? (matchedAp?.id === "zte-e2633-ap" ? "zte-e2633" : "mesh")} size={size} />,
-                title: matchedAp?.name || tr("中兴 AP（归属未知）"),
-                sub: [matchedAp?.ip || client.ssid || ""],
-                linkNext: matchedAp?.parentId ? tr("Mesh 回程") : tr("有线接锐捷 LAN"),
-                tone: (matchedAp?.online ?? true) ? ("ok" as const) : ("muted" as const),
-                linkTone: (matchedAp?.online ?? true) ? ("ok" as const) : ("muted" as const),
-              }]
-            : []),
-        ruijieNode,
-        dualWanNode,
-      ]
-    : null;
+  const mainApPathNode = {
+    icon: (size: "sm" | "md") => <HardwareGlyph kind="zte-e2633" size={size} />,
+    title: mainApNode?.name || tr("中兴 E2633 主 AP"),
+    sub: [mainApNode?.ip || parentHost],
+    linkNext: tr("有线接锐捷 LAN"),
+    tone: "ok" as const,
+    linkTone: "ok" as const,
+  };
+  // Station chain follows its measured attribution (apHost): station →
+  // its AP (.14 main / .4 / .56 sub) → main AP when behind a sub-AP →
+  // Ruijie → dual WAN. Never jump straight from a station to Ruijie
+  // when the serving AP is known.
+  const apChain = isSubAp
+    ? [mainApPathNode]
+    : isMainAp || client.uplinkNodeId === "ruijie"
+      ? []
+      : [
+          {
+            icon: (size: "sm" | "md") => <HardwareGlyph kind={zteApGlyphKind(`${matchedAp?.name ?? ""} ${matchedAp?.model ?? ""}`) ?? (matchedAp?.id === "zte-e2633-ap" ? "zte-e2633" : "mesh")} size={size} />,
+            title: matchedAp?.name || tr("中兴 AP（归属未知）"),
+            sub: [matchedAp?.ip || client.ssid || ""],
+            linkNext: matchedAp?.parentId ? tr("Mesh 回程") : tr("有线接锐捷 LAN"),
+            tone: (matchedAp?.online ?? true) ? ("ok" as const) : ("muted" as const),
+            linkTone: (matchedAp?.online ?? true) ? ("ok" as const) : ("muted" as const),
+          },
+          ...(matchedAp?.parentId ? [mainApPathNode] : []),
+        ];
+  const downstreamNodes = downstream ? [selfNode, ...apChain, ruijieNode, dualWanNode] : null;
 
   const nodes: Array<{
     icon: (size: "sm" | "md") => React.ReactNode;

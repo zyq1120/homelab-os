@@ -175,7 +175,8 @@ export const ZTE_AP_NODE_ID = "zte-e2633-ap";
 // data so stations hang under it instead of directly under Ruijie.
 export function withZteApNode(apNodes: ApRadioNode[], terminals: RuijieTerminal[], meshAps: MeshAP[] = []): ApRadioNode[] {
   const attributed = terminals.filter((t) => t.apLabel);
-  if (attributed.length === 0 || apNodes.some((a) => a.id === ZTE_AP_NODE_ID)) return apNodes;
+  if (attributed.length === 0) return apNodes;
+  const existingMain = apNodes.find((a) => a.id === ZTE_AP_NODE_ID);
   // Main AP host: the sub-APs' parent, else an attributed host that is
   // not itself a sub-AP. attributed[0] may be a sub-AP station.
   const subHosts = new Set(meshAps.map((m) => m.host));
@@ -224,5 +225,6 @@ export function withZteApNode(apNodes: ApRadioNode[], terminals: RuijieTerminal[
       parentId: ZTE_AP_NODE_ID,
     };
   });
-  return [...apNodes, node, ...children];
+  const missingChildren = children.filter((c) => !apNodes.some((a) => a.id === c.id));
+  return existingMain ? [...apNodes, ...missingChildren] : [...apNodes, node, ...children];
 }
