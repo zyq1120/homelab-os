@@ -90,6 +90,7 @@ func (r observeRoutes) register(mux *http.ServeMux) {
 	}
 
 	h.registerGet(mux, "/api/v1/gateway/exposure", h.handleExposure)
+	h.registerGet(mux, "/api/v1/ddns/status", h.handleDdnsStatus)
 	h.registerGet(mux, "/api/v1/dhcp/ledger", h.handleDHCPLedger)
 	h.registerGet(mux, "/api/v1/gateway/wan-events", h.handleWANEvents)
 	h.registerGet(mux, "/api/v1/observe/health", h.handleHealth)

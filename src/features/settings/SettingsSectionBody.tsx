@@ -18,6 +18,7 @@ import {
 import { SqmControl, UpnpAudit } from "../../components/control/GatewayControls";
 import { AuditLogPanel } from "../../components/tools/AuditLogPanel";
 import { ExposurePanel } from "../../components/gateway/ExposurePanel";
+import { DdnsPanel } from "../../components/gateway/DdnsPanel";
 import { NotifyPanel } from "../../components/gateway/NotifyPanel";
 import { GatewayInfoPanel } from "../../components/gateway/GatewayInfoPanel";
 import { MeshAPPanel } from "../../components/gateway/MeshAPPanel";
@@ -417,12 +418,13 @@ export function SettingsSectionBody({
 
   if (active === "ddns") {
     return (
-      <>
+      <div className="flex flex-col gap-5">
+        <DdnsPanel wanIp={snap.router.wanIp} ipv6Prefix={snap.router.wanAddress?.ipv6Prefix} />
         <ExposurePanel />
         <NotifyPanel />
         <Features347Panel />
         <Features2346Panel />
-      </>
+      </div>
     );
   }
 
